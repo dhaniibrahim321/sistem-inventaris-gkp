@@ -42,7 +42,7 @@ async function refreshData() {
   return (
     <BrowserRouter>
       <Routes>
-        <Route path="/" element={<LoginPage />} />
+        <Route path="/" element={<LoginPage onLoginSuccess={refreshData} />} />
 
         <Route element={<ProtectedRoute />}>
           <Route element={<MainLayout />}>

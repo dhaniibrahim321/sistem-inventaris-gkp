@@ -37,4 +37,35 @@ const registerLimiter = rateLimit({
   },
 })
 
-module.exports = { apiLimiter, loginLimiter, registerLimiter }
+const resetPasswordLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    status: 'error',
+    message: 'Terlalu banyak pengajuan reset kata sandi dari perangkat Anda. Silakan coba lagi setelah 1 jam.',
+    data: null,
+  },
+})
+
+const changePasswordLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  skipSuccessfulRequests: true,
+  message: {
+    status: 'error',
+    message: 'Terlalu banyak percobaan ubah kata sandi yang gagal. Silakan coba lagi setelah 15 menit.',
+    data: null,
+  },
+})
+
+module.exports = {
+  apiLimiter,
+  loginLimiter,
+  registerLimiter,
+  resetPasswordLimiter,
+  changePasswordLimiter,
+}

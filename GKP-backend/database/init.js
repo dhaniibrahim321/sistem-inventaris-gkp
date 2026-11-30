@@ -137,7 +137,29 @@ async function main() {
        DROP INDEX uq_masuk_kloter`
     )
   } catch (e) {
-    // Abaikan jika index sudah tidak ada
+  }
+
+  try {
+    await conn.query(
+      `ALTER TABLE \`${dbName}\`.kloter_stok
+       MODIFY COLUMN tanggal_kedaluwarsa DATE NULL`
+    )
+  } catch (e) {
+  }
+
+  const [colIdImport] = await conn.query(
+    `SELECT COLUMN_NAME
+     FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'log_barang_masuk' AND COLUMN_NAME = 'id_import'`,
+    [dbName]
+  )
+  if (colIdImport.length === 0) {
+    await conn.query(
+      `ALTER TABLE \`${dbName}\`.log_barang_masuk
+       ADD COLUMN id_import INT UNSIGNED NULL AFTER id_user,
+       ADD INDEX idx_masuk_import (id_import),
+       ADD CONSTRAINT fk_masuk_import FOREIGN KEY (id_import) REFERENCES \`${dbName}\`.log_import(id_import) ON DELETE RESTRICT`
+    )
   }
 
   await conn.end()

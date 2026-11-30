@@ -7,7 +7,7 @@ async function findActiveByBarang(idBarang, { hanyaTersedia = false } = {}, db =
      FROM kloter_stok
      WHERE id_barang = ? AND is_deleted = 0
        ${hanyaTersedia ? 'AND stok_gudang > 0' : ''}
-     ORDER BY tanggal_kedaluwarsa ASC, id_kloter ASC`,
+     ORDER BY (tanggal_kedaluwarsa IS NULL) ASC, tanggal_kedaluwarsa ASC, id_kloter ASC`,
     [idBarang]
   )
   return rows

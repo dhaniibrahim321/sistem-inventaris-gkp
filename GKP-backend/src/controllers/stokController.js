@@ -1,4 +1,4 @@
-const { asyncHandler, requirePositiveInt, requireNonNegativeInt, optionalString } = require('../utils/helpers')
+const { asyncHandler, requirePositiveInt, requireNonNegativeInt, optionalString, optionalDate } = require('../utils/helpers')
 const AppError = require('../utils/AppError')
 const { optionalInt, envInt, parsePagination, likeTerm, paginationMeta } = require('../utils/query')
 const model = require('../models/stokModel')
@@ -10,7 +10,7 @@ function batasMenipis(q) {
 }
 
 const daftar = asyncHandler(async (req, res) => {
-  const pg = parsePagination(req.query, { defaultLimit: 20, maxLimit: 1000 })
+  const pg = parsePagination(req.query, { defaultLimit: 20, maxLimit: 10000 })
   const search = String(req.query.search ?? '').trim()
   const brand = String(req.query.brand ?? '').trim()
   const status = req.query.status ? String(req.query.status).toLowerCase() : ''
@@ -36,8 +36,13 @@ const sesuaikan = asyncHandler(async (req, res) => {
   const id = requirePositiveInt(req.params.idKloter, 'id_kloter')
   const stokGudang = requireNonNegativeInt(req.body.stok_gudang, 'Stok gudang')
   const stokDisplay = requireNonNegativeInt(req.body.stok_display, 'Stok display')
+  const hasEdField = Object.prototype.hasOwnProperty.call(req.body ?? {}, 'tanggal_kedaluwarsa')
+  const tanggalKedaluwarsa = hasEdField
+    ? optionalDate(req.body.tanggal_kedaluwarsa, 'Tanggal kedaluwarsa')
+    : undefined
   const data = await model.sesuaikan(id, {
     stokGudang, stokDisplay,
+    tanggalKedaluwarsa,
     catatan: optionalString(req.body.catatan),
     idUser: req.user.id_user,
   })

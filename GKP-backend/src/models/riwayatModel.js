@@ -30,7 +30,7 @@ async function getAll() {
         CONCAT(
           'Barang masuk +', m.jumlah, ' pcs (', k.nama_kloter, '). ',
           'Tanggal masuk: ', DATE_FORMAT(m.tanggal_masuk, '%Y-%m-%d'), '. ',
-          'Tanggal kedaluwarsa: ', DATE_FORMAT(k.tanggal_kedaluwarsa, '%Y-%m-%d'), '.',
+          'Tanggal kedaluwarsa: ', COALESCE(DATE_FORMAT(k.tanggal_kedaluwarsa, '%Y-%m-%d'), 'Belum diisi'), '.',
           IF(m.catatan IS NULL OR m.catatan = '', '', CONCAT(' Catatan: ', m.catatan))
         ) AS keterangan,
         u.nama AS oleh,

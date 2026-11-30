@@ -32,6 +32,7 @@ import {
 } from '../services/riwayatService'
 import { formatTanggal, sisaHari } from '../utils/dateHelpers'
 import { BATAS_KEDALUWARSA_HARI } from '../utils/stokHelpers'
+import { cocokPencarian } from '../utils/brandHelpers'
 import {
   SEMUA_KLOTER,
   getKloterList,
@@ -62,8 +63,26 @@ function hitungStatus(view, stokMinimum) {
   return 'Tersedia'
 }
 
-function KadaluarsaCell({ tanggal, kloterNomor }) {
-  if (!tanggal) return <span className="text-slate-300">-</span>
+function KadaluarsaCell({ tanggal, kloterNomor, punyaKloter }) {
+  if (!tanggal) {
+    if (punyaKloter) {
+      return (
+        <div>
+          {kloterNomor && (
+            <span className="inline-block mb-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-[#8A7CD9]/15 text-[#5B528D]">
+              Kloter {kloterNomor}
+            </span>
+          )}
+          <div>
+            <span className="inline-block rounded bg-amber-50 border border-amber-200 px-2 py-0.5 text-[11px] font-medium text-amber-800">
+              ED belum diisi
+            </span>
+          </div>
+        </div>
+      )
+    }
+    return <span className="text-slate-300">-</span>
+  }
 
   const sisa = sisaHari(tanggal)
   let warna = 'text-slate-700'
@@ -105,7 +124,7 @@ export default function StokBarangPage({
   const muatDataStok = async () => {
     try {
       setLoading(true)
-      const res = await stokService.getDaftarStok({ limit: 200 })
+      const res = await stokService.getDaftarStok({ limit: 5000 })
       if (res && Array.isArray(res.data)) {
         const mapped = res.data.map((b) => ({
           id: b.id_barang,
@@ -179,6 +198,7 @@ export default function StokBarangPage({
   const [modal, setModal] = useState(null)
   const [stokGudang, setStokGudang] = useState('')
   const [stokDisplay, setStokDisplay] = useState('')
+  const [tanggalKedaluwarsa, setTanggalKedaluwarsa] = useState('')
   const [jumlahKurang, setJumlahKurang] = useState('')
   const [catatan, setCatatan] = useState('')
   const [error, setError] = useState('')
@@ -188,18 +208,8 @@ export default function StokBarangPage({
   ========================================== */
 
   const rows = useMemo(() => {
-    const keyword = search.toLowerCase().trim()
-
     const list = barangAktif
-      .filter((item) => {
-        if (!keyword) return true
-        return (
-          String(item.sku || '').toLowerCase().includes(keyword) ||
-          String(item.nama || '').toLowerCase().includes(keyword) ||
-          String(item.varian || '').toLowerCase().includes(keyword) ||
-          String(item.brand || '').toLowerCase().includes(keyword)
-        )
-      })
+      .filter((item) => cocokPencarian(item, search))
       .map((item) => {
         const key = pilihanKloter[item.id] ?? SEMUA_KLOTER
         const view = getStokView(item, key)
@@ -251,6 +261,9 @@ export default function StokBarangPage({
   function isiFormDariKloter(kloter) {
     setStokGudang(kloter ? String(kloter.stokGudang) : '')
     setStokDisplay(kloter ? String(kloter.stokDisplay) : '')
+    setTanggalKedaluwarsa(
+      kloter?.tanggalKadaluarsa ? String(kloter.tanggalKadaluarsa).slice(0, 10) : ''
+    )
     setJumlahKurang('')
     setError('')
   }
@@ -320,6 +333,7 @@ export default function StokBarangPage({
       await stokService.sesuaikanStokKloter(modalKloter.id, {
         stok_gudang: gudang,
         stok_display: display,
+        tanggal_kedaluwarsa: tanggalKedaluwarsa || null,
         catatan: catatan.trim() || undefined,
       })
       await muatDataStok()
@@ -568,6 +582,7 @@ export default function StokBarangPage({
           <KadaluarsaCell
             tanggal={row.view.kadaluarsa}
             kloterNomor={kloterNomor}
+            punyaKloter={row.kloterList.length > 0}
           />
         )
       },
@@ -791,6 +806,14 @@ export default function StokBarangPage({
               min="0"
               value={stokDisplay}
               onChange={(e) => setStokDisplay(e.target.value)}
+            />
+
+            <Input
+              label="Tanggal Kedaluwarsa (Opsional)"
+              name="edit-tanggal-kedaluwarsa"
+              type="date"
+              value={tanggalKedaluwarsa}
+              onChange={(e) => setTanggalKedaluwarsa(e.target.value)}
             />
 
             {error && <p className="text-sm text-red-600">{error}</p>}

@@ -6,7 +6,7 @@ import { setStokDisplayHasilOpname } from '../services/barangService'
 import { buatEntriRiwayat, tambahRiwayat } from '../services/riwayatService'
 import { todayISOString } from '../utils/dateHelpers'
 import { getKloterList } from '../utils/kloterHelpers'
-import { getBrandList } from '../utils/brandHelpers'
+import { getBrandList, samaTeks, cocokPencarian } from '../utils/brandHelpers'
 
 function getStatus(selisih) {
   if (selisih === 0) return 'sesuai'
@@ -159,14 +159,10 @@ export default function StockOpnamePage({ barang = [], setBarang, setRiwayat }) 
   }, [barangAktif])
 
   const filteredRows = useMemo(() => {
-    const kw = searchSku.trim().toLowerCase()
     return rows.filter((row) => {
-      const matchSku =
-        !kw ||
-        String(row.sku || '').toLowerCase().includes(kw) ||
-        String(row.nama || '').toLowerCase().includes(kw)
-      const matchBrand = !brandFilter || row.brand === brandFilter
-      const matchVarian = !varianFilter || row.varian === varianFilter
+      const matchSku = cocokPencarian(row, searchSku)
+      const matchBrand = !brandFilter || samaTeks(row.brand, brandFilter)
+      const matchVarian = !varianFilter || samaTeks(row.varian, varianFilter)
       return matchSku && matchBrand && matchVarian
     })
   }, [rows, searchSku, brandFilter, varianFilter])

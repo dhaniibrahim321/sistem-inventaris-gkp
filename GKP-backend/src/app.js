@@ -12,7 +12,7 @@ app.set('trust proxy', 1)
 app.use(helmet())
 app.use(cors({ origin: process.env.CORS_ORIGIN || '*' }))
 app.use('/api', apiLimiter)
-app.use(express.json({ limit: '5mb' }))
+app.use(express.json({ limit: '15mb' }))
 
 app.use('/api', routes)
 app.use(notFound)

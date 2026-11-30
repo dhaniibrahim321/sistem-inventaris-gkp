@@ -63,6 +63,7 @@ async function refreshData() {
                   barang={barang}
                   setBarang={setBarang}
                   setRiwayat={setRiwayat}
+                  refreshData={refreshData}
                 />
               }
             />

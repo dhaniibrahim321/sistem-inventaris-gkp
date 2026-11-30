@@ -20,6 +20,8 @@ import {
 import {
   getBrandList,
   samakanBrand,
+  samaTeks,
+  cocokPencarian,
 } from '../utils/brandHelpers'
 
 const emptyForm = {
@@ -53,16 +55,8 @@ export default function BarangPage({ barang, refreshData }) {
     : ''
 
   const filteredItems = barang.filter((item) => {
-    const keyword = search.trim().toLowerCase()
-
-    const matchSearch =
-      !keyword ||
-      String(item.nama ?? '').toLowerCase().includes(keyword) ||
-      String(item.varian ?? '').toLowerCase().includes(keyword) ||
-      String(item.brand ?? '').toLowerCase().includes(keyword) ||
-      String(item.sku ?? '').toLowerCase().includes(keyword)
-
-    const matchBrand = !filterAktif || item.brand === filterAktif
+    const matchSearch = cocokPencarian(item, search)
+    const matchBrand = !filterAktif || samaTeks(item.brand, filterAktif)
 
     return matchSearch && matchBrand
   })

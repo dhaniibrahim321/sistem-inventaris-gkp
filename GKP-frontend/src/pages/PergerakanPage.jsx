@@ -30,6 +30,7 @@ import {
 } from "../utils/dateHelpers";
 import { getDaftarStok } from "../services/stokService";
 import { simpanPergerakan } from "../services/pergerakanService";
+import { cocokPencarian } from "../utils/brandHelpers";
 
 export default function PergerakanPage({
   barang = [],
@@ -43,7 +44,7 @@ export default function PergerakanPage({
   async function muatDataBarang() {
     setLoading(true);
     try {
-      const res = await getDaftarStok({ limit: 1000 });
+      const res = await getDaftarStok({ limit: 5000 });
       if (res?.data && Array.isArray(res.data)) {
         const mapped = res.data.map((b) => ({
           id: b.id_barang,
@@ -121,31 +122,7 @@ export default function PergerakanPage({
   const [success, setSuccess] = useState("");
 
   const filteredBarang = useMemo(() => {
-    const keyword = search.toLowerCase().trim();
-
-    if (!keyword) {
-      return barangAktif;
-    }
-
-    return barangAktif.filter((item) => {
-      const nama = String(
-        item.nama ||
-          item.namaBarang ||
-          item.name ||
-          ""
-      ).toLowerCase();
-
-      const sku = String(item.sku || "").toLowerCase();
-      const varian = String(item.varian || "").toLowerCase();
-      const brand = String(item.brand || "").toLowerCase();
-
-      return (
-        nama.includes(keyword) ||
-        sku.includes(keyword) ||
-        varian.includes(keyword) ||
-        brand.includes(keyword)
-      );
-    });
+    return barangAktif.filter((item) => cocokPencarian(item, search));
   }, [barangAktif, search]);
 
   const kloterList = getKloterList(selectedBarang);
@@ -596,7 +573,7 @@ export default function PergerakanPage({
                         {kloterList.map((k) => (
                           <option key={k.id} value={String(k.id)}>
                             Kloter {k.nomor} — Exp.{" "}
-                            {formatTanggal(k.tanggalKadaluarsa)} — gudang {k.stokGudang}
+                            {k.tanggalKadaluarsa ? formatTanggal(k.tanggalKadaluarsa) : "Belum diisi"} — gudang {k.stokGudang}
                           </option>
                         ))}
                       </select>

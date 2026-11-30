@@ -26,3 +26,22 @@ export function samakanBrand(input, barang = []) {
   return cocok ?? teks
 }
 
+export function samaTeks(a, b) {
+  return String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase()
+}
+
+export function cocokPencarian(item, keyword) {
+  const cleaned = String(keyword ?? '').trim().toLowerCase()
+  if (!cleaned) return true
+  const terms = cleaned.split(/\s+/).filter(Boolean)
+  const gabungan = [
+    item?.sku,
+    item?.nama ?? item?.namaBarang ?? item?.name,
+    item?.varian,
+    item?.brand,
+  ]
+    .map((val) => String(val ?? '').toLowerCase())
+    .join(' ')
+  return terms.every((term) => gabungan.includes(term))
+}
+

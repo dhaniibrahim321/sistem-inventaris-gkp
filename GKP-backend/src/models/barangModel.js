@@ -22,7 +22,7 @@ async function getAll(q = '', brand = '') {
     LEFT JOIN kloter_stok k ON b.id_barang = k.id_barang AND k.is_deleted = 0
     WHERE b.is_deleted = 0
       AND (b.sku LIKE ? OR b.nama_barang LIKE ? OR b.varian LIKE ? OR b.brand LIKE ?)
-      AND (? = '' OR b.brand = ?)
+      AND (? = '' OR LOWER(b.brand) = LOWER(?))
     GROUP BY b.id_barang
     ORDER BY b.id_barang DESC`,
     [keyword, keyword, keyword, keyword, brand, brand]

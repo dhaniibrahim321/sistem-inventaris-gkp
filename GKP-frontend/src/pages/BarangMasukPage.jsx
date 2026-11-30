@@ -13,9 +13,12 @@ import {
   Loader2,
   Pencil,
   AlertTriangle,
+  FileSpreadsheet,
 } from 'lucide-react'
 
 import { Button, Modal } from '../components/common'
+import ImportBarangMasukModal from '../components/ImportBarangMasukModal'
+import { cocokPencarian } from '../utils/brandHelpers'
 import {
   buatEntriRiwayat,
   tambahRiwayat,
@@ -46,15 +49,17 @@ export default function BarangMasukPage({
   barang = [],
   setBarang,
   setRiwayat,
+  refreshData,
 }) {
   const [dbBarang, setDbBarang] = useState(null)
   const [loading, setLoading] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  const [modalImportOpen, setModalImportOpen] = useState(false)
 
   async function muatDataBarang() {
     setLoading(true)
     try {
-      const res = await stokService.getDaftarStok({ limit: 1000 })
+      const res = await stokService.getDaftarStok({ limit: 5000 })
       if (res?.data && Array.isArray(res.data)) {
         const mapped = res.data.map((b) => ({
           id: b.id_barang,
@@ -148,29 +153,11 @@ export default function BarangMasukPage({
   const satuan = selectedItem?.satuan || 'pcs'
 
   const filteredItems = useMemo(() => {
-    const keyword = search.trim().toLowerCase()
-
-    if (!keyword) return barangAktif
-
-    return barangAktif.filter(
-      (item) =>
-        String(item.nama ?? '').toLowerCase().includes(keyword) ||
-        String(item.varian ?? '').toLowerCase().includes(keyword) ||
-        String(item.brand ?? '').toLowerCase().includes(keyword) ||
-        String(item.sku ?? '').toLowerCase().includes(keyword)
-    )
+    return barangAktif.filter((item) => cocokPencarian(item, search))
   }, [barangAktif, search])
 
   const koreksiBarangFiltered = useMemo(() => {
-    const keyword = koreksiSearch.trim().toLowerCase()
-    if (!keyword) return barangAktif
-    return barangAktif.filter(
-      (item) =>
-        String(item.sku ?? '').toLowerCase().includes(keyword) ||
-        String(item.nama ?? '').toLowerCase().includes(keyword) ||
-        String(item.varian ?? '').toLowerCase().includes(keyword) ||
-        String(item.brand ?? '').toLowerCase().includes(keyword)
-    )
+    return barangAktif.filter((item) => cocokPencarian(item, koreksiSearch))
   }, [barangAktif, koreksiSearch])
 
   useEffect(() => {
@@ -375,16 +362,7 @@ export default function BarangMasukPage({
 
   function handleKoreksiSearchChange(value) {
     setKoreksiSearch(value)
-    const keyword = value.trim().toLowerCase()
-    const matched = !keyword
-      ? barangAktif
-      : barangAktif.filter(
-          (item) =>
-            String(item.sku ?? '').toLowerCase().includes(keyword) ||
-            String(item.nama ?? '').toLowerCase().includes(keyword) ||
-            String(item.varian ?? '').toLowerCase().includes(keyword) ||
-            String(item.brand ?? '').toLowerCase().includes(keyword)
-        )
+    const matched = barangAktif.filter((item) => cocokPencarian(item, value))
     const masihAda = matched.some((item) => String(item.id) === String(koreksiBarangId))
     if (!masihAda) {
       pilihBarangUntukKoreksi(matched[0] || null)
@@ -498,26 +476,36 @@ export default function BarangMasukPage({
           </p>
         </div>
 
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => {
-            setModalKoreksiOpen(true)
-            setKoreksiSearch('')
-            setKoreksiCatatan('')
-            setKoreksiError('')
-            setKoreksiSuccess('')
-            if (selectedItem) {
-              pilihBarangUntukKoreksi(selectedItem)
-            } else if (barangAktif.length > 0) {
-              pilihBarangUntukKoreksi(barangAktif[0])
-            }
-          }}
-          className="border-[#8A7CD9] text-[#5B528D] hover:bg-[#8A7CD9]/10"
-        >
-          <Pencil size={15} className="mr-1.5" />
-          Koreksi / Edit Jumlah Stok Kloter
-        </Button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Button
+            type="button"
+            onClick={() => setModalImportOpen(true)}
+          >
+            <FileSpreadsheet size={15} className="mr-1.5" />
+            Import Excel
+          </Button>
+
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              setModalKoreksiOpen(true)
+              setKoreksiSearch('')
+              setKoreksiCatatan('')
+              setKoreksiError('')
+              setKoreksiSuccess('')
+              if (selectedItem) {
+                pilihBarangUntukKoreksi(selectedItem)
+              } else if (barangAktif.length > 0) {
+                pilihBarangUntukKoreksi(barangAktif[0])
+              }
+            }}
+            className="border-[#8A7CD9] text-[#5B528D] hover:bg-[#8A7CD9]/10"
+          >
+            <Pencil size={15} className="mr-1.5" />
+            Koreksi / Edit Jumlah Stok Kloter
+          </Button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
@@ -824,7 +812,7 @@ export default function BarangMasukPage({
                             >
                               {selectedItem.kloter.map((k) => (
                                 <option key={k.id} value={String(k.id)}>
-                                  Kloter {k.nomor} — Stok Gudang: {k.stokGudang} {satuan} — Exp: {k.tanggalKadaluarsa ? formatTanggal(k.tanggalKadaluarsa) : '-'}
+                                  Kloter {k.nomor} — Stok Gudang: {k.stokGudang} {satuan} — Exp: {k.tanggalKadaluarsa ? formatTanggal(k.tanggalKadaluarsa) : 'ED belum diisi'}
                                 </option>
                               ))}
                             </select>
@@ -1086,7 +1074,7 @@ export default function BarangMasukPage({
                 >
                   {koreksiBarang.kloter.map((k) => (
                     <option key={k.id} value={String(k.id)}>
-                      Kloter {k.nomor} (Gudang: {k.stokGudang}, Display: {k.stokDisplay}) - Exp: {k.tanggalKadaluarsa ? formatTanggal(k.tanggalKadaluarsa) : '-'}
+                      Kloter {k.nomor} (Gudang: {k.stokGudang}, Display: {k.stokDisplay}) - Exp: {k.tanggalKadaluarsa ? formatTanggal(k.tanggalKadaluarsa) : 'ED belum diisi'}
                     </option>
                   ))}
                 </select>
@@ -1185,6 +1173,18 @@ export default function BarangMasukPage({
           </div>
         </form>
       </Modal>
+
+      <ImportBarangMasukModal
+        isOpen={modalImportOpen}
+        onClose={() => setModalImportOpen(false)}
+        existingBarang={barangAktif}
+        onSuccess={async () => {
+          await muatDataBarang()
+          if (typeof refreshData === 'function') {
+            await refreshData()
+          }
+        }}
+      />
     </div>
   )
 }

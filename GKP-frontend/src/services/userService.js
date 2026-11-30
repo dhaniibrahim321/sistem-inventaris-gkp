@@ -25,6 +25,26 @@ export async function nonaktifkanStaf(idUser) {
   return response.data
 }
 
+export async function ajukanResetPasswordStaf(data) {
+  const response = await apiClient.post('/auth/forgot-password', data)
+  return response.data
+}
+
+export async function ubahPasswordSaya(data) {
+  const response = await apiClient.patch('/auth/change-password', data)
+  return response.data
+}
+
+export async function getDaftarResetPassword() {
+  const response = await apiClient.get('/auth/password-resets')
+  return response.data?.data
+}
+
+export async function verifikasiResetPassword(idReset, action) {
+  const response = await apiClient.patch(`/auth/password-resets/${idReset}/verify`, { action })
+  return response.data
+}
+
 export function getStoredUser() {
   try {
     const raw = localStorage.getItem('user')

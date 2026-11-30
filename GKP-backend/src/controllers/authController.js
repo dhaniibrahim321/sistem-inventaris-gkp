@@ -125,10 +125,119 @@ exports.listUsers = asyncHandler(async (req, res) => {
 })
 
 exports.pendingCount = asyncHandler(async (req, res) => {
-  const pendingCount = await userModel.countPendingStaff()
+  const [pendingStaffCount, pendingResetCount] = await Promise.all([
+    userModel.countPendingStaff(),
+    userModel.countPendingPasswordResets(),
+  ])
   return sendSuccess(res, {
     message: 'Jumlah permohonan akun berhasil diambil.',
-    data: { pending_count: pendingCount },
+    data: {
+      pending_count: pendingStaffCount + pendingResetCount,
+      pending_staff_count: pendingStaffCount,
+      pending_reset_count: pendingResetCount,
+    },
+  })
+})
+
+exports.forgotPassword = asyncHandler(async (req, res) => {
+  const body = req.body ?? {}
+  const username = requireString(body.username, 'Username', { max: 50, sanitize: false })
+  if (!USERNAME_RE.test(username)) {
+    throw new AppError(
+      'Username harus 3–30 karakter dan hanya boleh berisi huruf, angka, titik, atau garis bawah.',
+      400
+    )
+  }
+
+  const password = requirePassword(body.password, { min: 8 })
+  if (body.konfirmasi_password !== undefined && body.konfirmasi_password !== password) {
+    throw new AppError('Konfirmasi kata sandi baru tidak cocok.', 400)
+  }
+
+  const passwordHash = await bcrypt.hash(password, 10)
+  const user = await userModel.findByUsername(username)
+
+  if (
+    user &&
+    user.role !== 'super_admin' &&
+    user.status === 'aktif' &&
+    Number(user.is_deleted) === 0
+  ) {
+    await userModel.upsertPendingPasswordReset({
+      idUser: user.id_user,
+      passwordHash,
+    })
+  }
+
+  return sendSuccess(res, {
+    message:
+      'Jika username terdaftar sebagai akun staf aktif, permintaan reset kata sandi telah dikirim ke Super Admin untuk diverifikasi.',
+    data: null,
+  })
+})
+
+exports.changePassword = asyncHandler(async (req, res) => {
+  const body = req.body ?? {}
+  const passwordLama = requirePassword(body.password_lama)
+  const passwordBaru = requirePassword(body.password_baru, { min: 8 })
+
+  if (body.konfirmasi_password !== undefined && body.konfirmasi_password !== passwordBaru) {
+    throw new AppError('Konfirmasi kata sandi baru tidak cocok.', 400)
+  }
+
+  if (passwordLama === passwordBaru) {
+    throw new AppError('Kata sandi baru harus berbeda dari kata sandi lama.', 400)
+  }
+
+  const current = await userModel.findByIdWithPassword(req.user.id_user)
+  if (!current || Number(current.is_deleted) !== 0 || current.status !== 'aktif') {
+    throw new AppError('Akun tidak ditemukan atau tidak aktif.', 404)
+  }
+
+  const validOld = await bcrypt.compare(passwordLama, current.password)
+  if (!validOld) {
+    throw new AppError('Kata sandi lama tidak sesuai.', 401)
+  }
+
+  const newHash = await bcrypt.hash(passwordBaru, 10)
+  await userModel.updatePassword(current.id_user, newHash)
+
+  return sendSuccess(res, {
+    message: 'Kata sandi berhasil diperbarui.',
+    data: null,
+  })
+})
+
+exports.listPasswordResets = asyncHandler(async (req, res) => {
+  const items = await userModel.findPendingPasswordResets()
+  return sendSuccess(res, {
+    message: 'Daftar permintaan reset kata sandi berhasil diambil.',
+    data: { items },
+  })
+})
+
+exports.verifyPasswordReset = asyncHandler(async (req, res) => {
+  const idReset = requirePositiveInt(req.params.id, 'id_reset')
+  const action = requireString(req.body?.action, 'Aksi')
+
+  if (action !== 'approve' && action !== 'reject') {
+    throw new AppError('Aksi harus bernilai "approve" atau "reject".', 400)
+  }
+
+  const result = await userModel.processPasswordReset({
+    idReset,
+    action,
+    adminId: req.user.id_user,
+  })
+
+  const message =
+    action === 'approve'
+      ? `Reset kata sandi untuk "${result.nama}" (@${result.username}) disetujui. Staf sudah dapat login menggunakan kata sandi baru.`
+      : `Permintaan reset kata sandi dari "${result.nama}" (@${result.username}) ditolak.`
+
+  return sendSuccess(res, {
+    message,
+    data: result,
   })
 })
 

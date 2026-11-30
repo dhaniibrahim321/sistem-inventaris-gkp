@@ -28,6 +28,22 @@ CREATE TABLE IF NOT EXISTS users (
   CONSTRAINT chk_users_status CHECK (status IN ('pending', 'aktif', 'ditolak', 'nonaktif'))
 ) ENGINE=InnoDB;
 
+CREATE TABLE IF NOT EXISTS password_reset_requests (
+  id_reset      INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  id_user       INT UNSIGNED NOT NULL,
+  password_hash VARCHAR(255) NOT NULL,
+  status        VARCHAR(20)  NOT NULL DEFAULT 'pending',
+  processed_by  INT UNSIGNED NULL,
+  processed_at  DATETIME     NULL,
+  created_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT fk_reset_user         FOREIGN KEY (id_user)      REFERENCES users(id_user) ON DELETE RESTRICT,
+  CONSTRAINT fk_reset_processed_by FOREIGN KEY (processed_by) REFERENCES users(id_user) ON DELETE RESTRICT,
+  CONSTRAINT chk_reset_status      CHECK (status IN ('pending', 'disetujui', 'ditolak')),
+  INDEX idx_reset_status_created (status, created_at),
+  INDEX idx_reset_user_status (id_user, status)
+) ENGINE=InnoDB;
+
 -- ---------------------------------------------------------------------
 -- barang: master data (identitas barang saja, tanpa stok)
 -- SKU tetap UNIQUE walau barang di-soft-delete agar riwayat tidak ambigu.

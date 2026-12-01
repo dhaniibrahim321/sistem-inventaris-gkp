@@ -42,7 +42,7 @@ async function refreshData() {
   return (
     <BrowserRouter>
       <Routes>
-        <Route path="/" element={<LoginPage />} />
+        <Route path="/" element={<LoginPage onLoginSuccess={refreshData} />} />
 
         <Route element={<ProtectedRoute />}>
           <Route element={<MainLayout />}>
@@ -63,6 +63,7 @@ async function refreshData() {
                   barang={barang}
                   setBarang={setBarang}
                   setRiwayat={setRiwayat}
+                  refreshData={refreshData}
                 />
               }
             />
@@ -135,7 +136,7 @@ async function refreshData() {
 
             <Route
               path="/riwayat"
-              element={<RiwayatPage riwayat={riwayat} />}
+              element={<RiwayatPage riwayat={riwayat} setRiwayat={setRiwayat} />}
             />
 
             <Route path="/pengaturan" element={<SettingsPage />} />

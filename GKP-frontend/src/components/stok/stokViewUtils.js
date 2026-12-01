@@ -119,6 +119,21 @@ export function urutanSisaHari(tanggalKadaluarsa) {
   return sisa === null ? Number.POSITIVE_INFINITY : sisa
 }
 
+export function cocokPencarian(item, keyword) {
+  const cleaned = String(keyword ?? '').trim().toLowerCase()
+  if (!cleaned) return true
+  const terms = cleaned.split(/\s+/).filter(Boolean)
+  const gabungan = [
+    item?.sku,
+    item?.nama ?? item?.namaBarang ?? item?.name,
+    item?.varian,
+    item?.brand,
+  ]
+    .map((val) => String(val ?? '').toLowerCase())
+    .join(' ')
+  return terms.every((term) => gabungan.includes(term))
+}
+
 export function mapDaftarStokResponse(rows) {
   if (!Array.isArray(rows)) return []
   return rows.map((b) => ({

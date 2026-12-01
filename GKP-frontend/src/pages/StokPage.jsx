@@ -16,6 +16,7 @@ import {
   SELECT_CLASS,
   STOK_MODES,
   STOK_VIEW_META,
+  cocokPencarian,
   cocokPresetKedaluwarsa,
   getStokMode,
   hitungStatus,
@@ -33,7 +34,6 @@ import {
 import { buatEntriRiwayat, tambahRiwayat } from '../services/riwayatService'
 import { formatTanggal, sisaHari } from '../utils/dateHelpers'
 import { BATAS_KEDALUWARSA_HARI } from '../utils/stokHelpers'
-import { cocokPencarian } from '../utils/brandHelpers'
 import {
   SEMUA_KLOTER,
   getKloterList,

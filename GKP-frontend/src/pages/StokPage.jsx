@@ -33,6 +33,7 @@ import {
 import { buatEntriRiwayat, tambahRiwayat } from '../services/riwayatService'
 import { formatTanggal, sisaHari } from '../utils/dateHelpers'
 import { BATAS_KEDALUWARSA_HARI } from '../utils/stokHelpers'
+import { cocokPencarian } from '../utils/brandHelpers'
 import {
   SEMUA_KLOTER,
   getKloterList,
@@ -49,58 +50,6 @@ const STATUS_BADGE = {
   Habis: <Badge variant="danger">Habis</Badge>,
 }
 
-<<<<<<< HEAD
-const rowClass = {
-  Tersedia: '',
-  Menipis: 'bg-amber-50/60',
-  Habis: 'bg-rose-50/60',
-}
-
-const selectClass =
-  'rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-700 ' +
-  'focus:outline-none focus:ring-2 focus:ring-[#8A7CD9] focus:border-[#8A7CD9]'
-
-function hitungStatus(view, stokMinimum) {
-  const tersedia = view.gudang + view.display
-  if (tersedia === 0) return 'Habis'
-  if (tersedia <= stokMinimum) return 'Menipis'
-  return 'Tersedia'
-}
-
-function KadaluarsaCell({ tanggal, kloterNomor }) {
-  if (!tanggal) return <span className="text-slate-300">-</span>
-
-  const sisa = sisaHari(tanggal)
-  let warna = 'text-slate-700'
-  let keterangan = null
-
-  if (sisa !== null && sisa <= 0) {
-    warna = 'text-rose-600 font-semibold'
-    keterangan = 'Kedaluwarsa'
-  } else if (sisa !== null && sisa <= BATAS_KEDALUWARSA_HARI) {
-    warna = 'text-amber-700 font-medium'
-    keterangan = `${sisa} hari lagi`
-  } else if (sisa !== null) {
-    keterangan = `${sisa} hari lagi`
-  }
-
-  return (
-    <div>
-      {kloterNomor && (
-        <span className="inline-block mb-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-[#8A7CD9]/15 text-[#5B528D]">
-          Kloter {kloterNomor}
-        </span>
-      )}
-      <p className={warna}>{formatTanggal(tanggal)}</p>
-      {keterangan && (
-        <p className="text-[11px] text-slate-400">{keterangan}</p>
-      )}
-    </div>
-  )
-}
-
-=======
->>>>>>> 890e6e5 (feat(stok): tambah submenu Stok Barang (Gudang, Display, Kedaluwarsa))
 export default function StokBarangPage({
   barang = [],
   setBarang,
@@ -123,13 +72,8 @@ export default function StokBarangPage({
 
   const muatDataStok = useCallback(async ({ withLoading = true } = {}) => {
     try {
-<<<<<<< HEAD
-      setLoading(true)
-      const res = await stokService.getDaftarStok({ limit: 200 })
-=======
       if (withLoading) setLoading(true)
       const res = await stokService.getDaftarStok({ limit: 5000 })
->>>>>>> 890e6e5 (feat(stok): tambah submenu Stok Barang (Gudang, Display, Kedaluwarsa))
       if (res && Array.isArray(res.data)) {
         setDbBarang(mapDaftarStokResponse(res.data))
       }
@@ -203,6 +147,7 @@ export default function StokBarangPage({
   const [modal, setModal] = useState(null)
   const [stokGudang, setStokGudang] = useState('')
   const [stokDisplay, setStokDisplay] = useState('')
+  const [tanggalKedaluwarsa, setTanggalKedaluwarsa] = useState('')
   const [jumlahKurang, setJumlahKurang] = useState('')
   const [catatan, setCatatan] = useState('')
   const [error, setError] = useState('')
@@ -211,25 +156,9 @@ export default function StokBarangPage({
      DATA TABEL (RINGKASAN / GUDANG / DISPLAY)
   ========================================== */
 
-<<<<<<< HEAD
-  const rows = useMemo(() => {
-    const keyword = search.toLowerCase().trim()
-
-    const list = barangAktif
-      .filter((item) => {
-        if (!keyword) return true
-        return (
-          String(item.sku || '').toLowerCase().includes(keyword) ||
-          String(item.nama || '').toLowerCase().includes(keyword) ||
-          String(item.varian || '').toLowerCase().includes(keyword) ||
-          String(item.brand || '').toLowerCase().includes(keyword)
-        )
-      })
-=======
   const searchedItemRows = useMemo(() => {
     return barangAktif
       .filter((item) => cocokPencarian(item, search))
->>>>>>> 890e6e5 (feat(stok): tambah submenu Stok Barang (Gudang, Display, Kedaluwarsa))
       .map((item) => {
         const defaultKey =
           fokus && String(fokus.barangId) === String(item.id)
@@ -398,14 +327,11 @@ export default function StokBarangPage({
   function isiFormDariKloter(kloter) {
     setStokGudang(kloter ? String(kloter.stokGudang) : '')
     setStokDisplay(kloter ? String(kloter.stokDisplay) : '')
-<<<<<<< HEAD
-=======
     setTanggalKedaluwarsa(
       kloter?.tanggalKadaluarsa
         ? String(kloter.tanggalKadaluarsa).slice(0, 10)
         : ''
     )
->>>>>>> 890e6e5 (feat(stok): tambah submenu Stok Barang (Gudang, Display, Kedaluwarsa))
     setJumlahKurang('')
     setError('')
   }
@@ -487,6 +413,7 @@ export default function StokBarangPage({
       await stokService.sesuaikanStokKloter(modalKloter.id, {
         stok_gudang: gudang,
         stok_display: display,
+        tanggal_kedaluwarsa: tanggalKedaluwarsa || null,
         catatan: catatan.trim() || undefined,
       })
       await muatDataStok()
@@ -683,82 +610,7 @@ export default function StokBarangPage({
       label: 'Brand',
       render: (value) => <Badge variant="default">{value || '-'}</Badge>,
     },
-<<<<<<< HEAD
-    {
-      key: 'kloter',
-      label: 'Kloter',
-      render: (_, row) =>
-        row.kloterList.length === 0 ? (
-          <span className="text-xs text-slate-400">Belum ada kloter</span>
-        ) : (
-          <select
-            value={row.kloterKey}
-            onChange={(e) =>
-              setPilihanKloter((prev) => ({
-                ...prev,
-                [row.id]: e.target.value,
-              }))
-            }
-            aria-label={`Pilih kloter ${row.nama}`}
-            className={selectClass}
-          >
-            <option value={SEMUA_KLOTER}>Semua kloter</option>
-            {row.kloterList.map((k) => (
-              <option key={k.id} value={String(k.id)}>
-                Kloter {k.nomor}
-              </option>
-            ))}
-          </select>
-        ),
-    },
-    {
-      key: 'kadaluarsa',
-      label: 'Kedaluwarsa',
-      render: (_, row) => {
-        const kloterNomor = row.view.kloter
-          ? row.view.kloter.nomor
-          : row.kloterList.find((k) => k.tanggalKadaluarsa === row.view.kadaluarsa)?.nomor ||
-            (row.kloterList[0]?.nomor ?? null)
-        return (
-          <KadaluarsaCell
-            tanggal={row.view.kadaluarsa}
-            kloterNomor={kloterNomor}
-          />
-        )
-      },
-    },
-    {
-      key: 'stokGudang',
-      label: 'Stok Gudang',
-      render: (_, row) => row.view.gudang,
-    },
-    {
-      key: 'stokDisplay',
-      label: 'Stok Display',
-      render: (_, row) => row.view.display,
-    },
-    {
-      key: 'total',
-      label: 'Total',
-      render: (_, row) => (
-        <span className="font-semibold text-slate-800">{row.view.total}</span>
-      ),
-    },
-    {
-      key: 'status',
-      label: 'Status',
-      render: (_, row) => statusBadge[row.status],
-    },
-    {
-      key: 'aksi',
-      label: 'Aksi',
-      render: (_, row) => {
-        const tanpaKloter = row.kloterList.length === 0
-        const tombol =
-          'rounded-lg border p-2 transition-colors disabled:opacity-40 disabled:cursor-not-allowed'
-=======
   ]
->>>>>>> 890e6e5 (feat(stok): tambah submenu Stok Barang (Gudang, Display, Kedaluwarsa))
 
   const kloterSelectColumn = {
     key: 'kloter',
@@ -1154,231 +1006,6 @@ export default function StokBarangPage({
         </>
       )}
 
-<<<<<<< HEAD
-      {/* =====================================
-          MODAL EDIT
-      ====================================== */}
-
-      <Modal
-        isOpen={modal?.type === 'edit' && !!modalItem}
-        onClose={tutupModal}
-        title="Edit Stok Kloter"
-        size="sm"
-      >
-        {modalItem && modalKloter && (
-          <div className="space-y-4">
-            <p className="text-sm text-slate-500">{modalItem.nama}</p>
-
-            <KloterSelect
-              list={modalKloterList}
-              value={String(modalKloter.id)}
-              onChange={gantiKloterModal}
-            />
-
-            <div className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-500 flex items-start gap-2">
-              <Info size={14} className="mt-0.5 shrink-0" />
-              <p>
-                Total Kloter {modalKloter.nomor} tetap{' '}
-                <strong>{modalKloter.jumlahAwal}</strong> (jumlah masuk awal).
-                Gudang + display tidak boleh melebihi angka ini.
-              </p>
-            </div>
-
-            <Input
-              label="Stok Gudang"
-              name="edit-stok-gudang"
-              type="number"
-              min="0"
-              value={stokGudang}
-              onChange={(e) => setStokGudang(e.target.value)}
-            />
-
-            <Input
-              label="Stok Display"
-              name="edit-stok-display"
-              type="number"
-              min="0"
-              value={stokDisplay}
-              onChange={(e) => setStokDisplay(e.target.value)}
-            />
-
-            {error && <p className="text-sm text-red-600">{error}</p>}
-
-            <div className="flex justify-end gap-2 pt-2">
-              <Button variant="outline" onClick={tutupModal}>
-                Batal
-              </Button>
-              <Button onClick={simpanEdit}>Simpan</Button>
-            </div>
-          </div>
-        )}
-      </Modal>
-
-      {/* =====================================
-          MODAL KURANGI
-      ====================================== */}
-
-      <Modal
-        isOpen={modal?.type === 'kurangi' && !!modalItem}
-        onClose={tutupModal}
-        title="Kurangi Stok Display"
-        size="sm"
-      >
-        {modalItem && modalKloter && (
-          <div className="space-y-4">
-            <p className="text-sm text-slate-500">{modalItem.nama}</p>
-
-            <KloterSelect
-              list={modalKloterList}
-              value={String(modalKloter.id)}
-              onChange={gantiKloterModal}
-            />
-
-            <div className="rounded-lg bg-slate-50 p-3 text-sm space-y-1.5">
-              <div className="flex justify-between">
-                <span className="text-slate-500">Stok display kloter ini</span>
-                <strong className="text-slate-800">
-                  {modalKloter.stokDisplay}
-                </strong>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Total kloter (tetap)</span>
-                <strong className="text-slate-800">
-                  {modalKloter.jumlahAwal}
-                </strong>
-              </div>
-            </div>
-
-            {modalKloter.stokDisplay === 0 ? (
-              <p className="text-sm text-amber-700 bg-amber-50 rounded-lg px-3 py-2">
-                Stok display Kloter {modalKloter.nomor} kosong. Pindahkan dulu
-                dari gudang lewat halaman Pergerakan Barang.
-              </p>
-            ) : (
-              <>
-                <Input
-                  label="Jumlah yang Dikurangi"
-                  name="jumlah-kurang"
-                  type="number"
-                  min="1"
-                  value={jumlahKurang}
-                  onChange={(e) => setJumlahKurang(e.target.value)}
-                  placeholder={`Maksimal ${modalKloter.stokDisplay}`}
-                />
-
-                <Textarea
-                  label="Catatan"
-                  name="catatan-kurang"
-                  value={catatan}
-                  onChange={(e) => setCatatan(e.target.value)}
-                  placeholder="Contoh: Terjual, rusak, atau hilang."
-                />
-              </>
-            )}
-
-            {error && <p className="text-sm text-red-600">{error}</p>}
-
-            <div className="flex justify-end gap-2 pt-2">
-              <Button variant="outline" onClick={tutupModal}>
-                Batal
-              </Button>
-              <Button
-                variant="danger"
-                onClick={simpanKurangi}
-                disabled={modalKloter.stokDisplay === 0}
-              >
-                Kurangi Stok
-              </Button>
-            </div>
-          </div>
-        )}
-      </Modal>
-
-      {/* =====================================
-          MODAL HAPUS KLOTER
-      ====================================== */}
-
-      <Modal
-        isOpen={modal?.type === 'hapus' && !!modalItem}
-        onClose={tutupModal}
-        title="Hapus Kloter"
-        size="sm"
-      >
-        {modalItem && modalKloter && (
-          <div className="space-y-4">
-            <p className="text-sm text-slate-500">{modalItem.nama}</p>
-
-            <KloterSelect
-              list={modalKloterList}
-              value={String(modalKloter.id)}
-              onChange={gantiKloterModal}
-            />
-
-            <div className="flex items-start gap-3">
-              <div className="shrink-0 w-10 h-10 rounded-full bg-red-50 text-red-600 flex items-center justify-center">
-                <AlertTriangle size={20} />
-              </div>
-              <p className="text-sm font-medium text-slate-800">
-                Apakah benar akan menghapus Kloter {modalKloter.nomor}? Stok
-                kloter ini akan ikut terhapus dari sistem.
-              </p>
-            </div>
-
-            <div className="rounded-lg bg-slate-50 p-3 text-sm space-y-1.5">
-              <div className="flex justify-between">
-                <span className="text-slate-500">Tanggal kedaluwarsa</span>
-                <strong className="text-slate-800">
-                  {formatTanggal(modalKloter.tanggalKadaluarsa)}
-                </strong>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Stok gudang</span>
-                <strong className="text-slate-800">
-                  {modalKloter.stokGudang}
-                </strong>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Stok display</span>
-                <strong className="text-slate-800">
-                  {modalKloter.stokDisplay}
-                </strong>
-              </div>
-            </div>
-
-            <div className="flex justify-end gap-2 pt-2">
-              <Button variant="outline" onClick={tutupModal}>
-                Batal
-              </Button>
-              <Button variant="danger" onClick={simpanHapus}>
-                Hapus Kloter
-              </Button>
-            </div>
-          </div>
-        )}
-      </Modal>
-    </div>
-  )
-}
-
-// Pemberitahuan di atas tabel saat datang dari Dashboard (Mendekati
-// Kedaluwarsa): menunjukkan kloter yang dimaksud beserta aksi cepatnya.
-function BannerKloterFokus({ item, kloter, onEdit, onHapus, onTutup }) {
-  const sisa = sisaHari(kloter.tanggalKadaluarsa)
-  const sudahLewat = sisa !== null && sisa <= 0
-
-  return (
-    <section
-      aria-label="Kloter yang perlu ditangani"
-      className={`flex flex-wrap items-center gap-3 rounded-xl border px-4 py-3 ${
-        sudahLewat
-          ? 'border-rose-200 bg-rose-50'
-          : 'border-amber-200 bg-amber-50'
-      }`}
-    >
-      <AlertTriangle
-        size={18}
-        className={sudahLewat ? 'text-rose-500' : 'text-amber-500'}
-=======
       <StokModals
         modal={modal}
         modalItem={modalItem}
@@ -1401,7 +1028,6 @@ function BannerKloterFokus({ item, kloter, onEdit, onHapus, onTutup }) {
         simpanEdit={simpanEdit}
         simpanKurangi={simpanKurangi}
         simpanHapus={simpanHapus}
->>>>>>> 890e6e5 (feat(stok): tambah submenu Stok Barang (Gudang, Display, Kedaluwarsa))
       />
     </div>
   )

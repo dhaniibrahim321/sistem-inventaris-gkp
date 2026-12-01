@@ -202,4 +202,48 @@ async function kurangiDisplay(idKloter, { jumlah, catatan, idUser }) {
   })
 }
 
-module.exports = { daftar, detailBarang, sesuaikan, kurangiDisplay }
+// Soft-delete kloter stok (set is_deleted = 1) + catat ke log_aktivitas.
+async function hapusKloter(idKloter, { oleh }) {
+  return withTransaction(async (conn) => {
+    const [rows] = await conn.query(
+      `SELECT k.id_kloter, k.id_barang, k.nama_kloter, k.tanggal_kedaluwarsa,
+              k.stok_gudang, k.stok_display, k.is_deleted,
+              b.sku, b.nama_barang, b.varian
+       FROM kloter_stok k
+       JOIN barang b ON b.id_barang = k.id_barang
+       WHERE k.id_kloter = ?
+       FOR UPDATE`,
+      [idKloter]
+    )
+    if (rows.length === 0 || rows[0].is_deleted === 1) {
+      throw new AppError('Kloter tidak ditemukan atau sudah dihapus.', 404)
+    }
+    const k = rows[0]
+
+    await conn.query(
+      'UPDATE kloter_stok SET is_deleted = 1 WHERE id_kloter = ?',
+      [idKloter]
+    )
+
+    const namaLengkap = k.varian
+      ? `${k.nama_barang} (${k.varian})`
+      : k.nama_barang
+    const tglEd = k.tanggal_kedaluwarsa
+      ? new Date(k.tanggal_kedaluwarsa).toISOString().slice(0, 10)
+      : 'Belum diisi'
+    const keterangan =
+      `${k.nama_kloter} dihapus dari Stok Barang. ` +
+      `Tanggal kedaluwarsa: ${tglEd}. ` +
+      `Stok yang ikut terhapus: Gudang ${k.stok_gudang}, Display ${k.stok_display}.`
+
+    await conn.query(
+      `INSERT INTO log_aktivitas (jenis, sku, nama_barang, keterangan, oleh)
+       VALUES ('stok', ?, ?, ?, ?)`,
+      [k.sku, namaLengkap, keterangan, oleh || 'Admin']
+    )
+
+    return { id_kloter: k.id_kloter, nama_kloter: k.nama_kloter }
+  })
+}
+
+module.exports = { daftar, detailBarang, sesuaikan, kurangiDisplay, hapusKloter }

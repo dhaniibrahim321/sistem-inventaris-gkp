@@ -16,7 +16,6 @@ import {
   SELECT_CLASS,
   STOK_MODES,
   STOK_VIEW_META,
-  cocokPencarian,
   cocokPresetKedaluwarsa,
   getStokMode,
   hitungStatus,
@@ -34,6 +33,7 @@ import {
 import { buatEntriRiwayat, tambahRiwayat } from '../services/riwayatService'
 import { formatTanggal, sisaHari } from '../utils/dateHelpers'
 import { BATAS_KEDALUWARSA_HARI } from '../utils/stokHelpers'
+import { cocokPencarian } from '../utils/brandHelpers'
 import {
   SEMUA_KLOTER,
   getKloterList,
@@ -530,11 +530,25 @@ export default function StokBarangPage({
     tutupModal()
   }
 
-  function simpanHapus() {
-    if (!modalItem || !modalKloter) return
+  async function simpanHapus() {
+    if (!modalItem || !modalKloter || submitting) return
 
     const kloter = modalKloter
     const item = modalItem
+
+    setSubmitting(true)
+    try {
+      await stokService.hapusKloter(kloter.id)
+      await muatDataStok()
+    } catch (apiErr) {
+      if (apiErr.response?.data?.message) {
+        setError(apiErr.response.data.message)
+        return
+      }
+      console.warn('Backend hapus kloter error, fallback lokal:', apiErr.message)
+    } finally {
+      setSubmitting(false)
+    }
 
     if (typeof setBarang === 'function') {
       setBarang((prev) => hapusKloterBarang(prev, item.id, kloter.id))

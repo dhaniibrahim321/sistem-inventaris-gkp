@@ -41,3 +41,12 @@ export async function kurangiStokDisplay(idKloter, data) {
   )
   return response.data
 }
+
+/**
+ * Menghapus (soft-delete) suatu kloter stok dari sistem
+ * @param {number|string} idKloter
+ */
+export async function hapusKloter(idKloter) {
+  const response = await apiClient.delete(`/stok/kloter/${idKloter}`)
+  return response.data
+}

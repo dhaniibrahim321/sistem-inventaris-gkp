@@ -290,12 +290,14 @@ export default function StokModals({
               </div>
             </div>
 
+            {error && <p className="text-sm text-red-600">{error}</p>}
+
             <div className="flex justify-end gap-2 pt-2">
-              <Button variant="outline" onClick={tutupModal}>
+              <Button variant="outline" onClick={tutupModal} disabled={submitting}>
                 Batal
               </Button>
-              <Button variant="danger" onClick={simpanHapus}>
-                Hapus Kloter
+              <Button variant="danger" onClick={simpanHapus} disabled={submitting}>
+                {submitting ? 'Menghapus...' : 'Hapus Kloter'}
               </Button>
             </div>
           </div>

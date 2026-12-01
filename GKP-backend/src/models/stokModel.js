@@ -36,7 +36,7 @@ function olahKloter(k) {
 async function ambilKloterUntukBarang(idBarangList) {
   if (idBarangList.length === 0) return new Map()
   const [rows] = await pool.query(
-    `${KLOTER_SELECT} WHERE k.id_barang IN (?) AND k.is_deleted = 0 ORDER BY k.tanggal_kedaluwarsa ASC, k.id_kloter ASC`,
+    `${KLOTER_SELECT} WHERE k.id_barang IN (?) AND k.is_deleted = 0 ORDER BY (k.tanggal_kedaluwarsa IS NULL) ASC, k.tanggal_kedaluwarsa ASC, k.id_kloter ASC`,
     [idBarangList]
   )
   const peta = new Map()
@@ -56,7 +56,7 @@ async function daftar({ search, brand, status, batas, limit, offset, likeSearch 
     params.push(likeSearch, likeSearch, likeSearch, likeSearch)
   }
   if (brand) {
-    where.push('b.brand = ?')
+    where.push('LOWER(b.brand) = LOWER(?)')
     params.push(brand)
   }
 
@@ -143,7 +143,7 @@ async function simpanLog(conn, { idKloter, jenis, lama, baru, catatan, idUser })
 }
 
 // Penyesuaian manual stok gudang & display satu kloter.
-async function sesuaikan(idKloter, { stokGudang, stokDisplay, catatan, idUser }) {
+async function sesuaikan(idKloter, { stokGudang, stokDisplay, tanggalKedaluwarsa, catatan, idUser }) {
   return withTransaction(async (conn) => {
     const k = await kunciKloter(conn, idKloter)
     const jumlahAwal = Number(k.jumlah_awal)
@@ -153,16 +153,32 @@ async function sesuaikan(idKloter, { stokGudang, stokDisplay, catatan, idUser })
         400
       )
     }
-    await conn.query('UPDATE kloter_stok SET stok_gudang = ?, stok_display = ? WHERE id_kloter = ?', [
-      stokGudang, stokDisplay, idKloter,
-    ])
-    if (stokGudang !== k.stok_gudang || stokDisplay !== k.stok_display) {
+    if (tanggalKedaluwarsa !== undefined) {
+      await conn.query(
+        'UPDATE kloter_stok SET stok_gudang = ?, stok_display = ?, tanggal_kedaluwarsa = ? WHERE id_kloter = ?',
+        [stokGudang, stokDisplay, tanggalKedaluwarsa, idKloter]
+      )
+    } else {
+      await conn.query('UPDATE kloter_stok SET stok_gudang = ?, stok_display = ? WHERE id_kloter = ?', [
+        stokGudang, stokDisplay, idKloter,
+      ])
+    }
+    const edBerubah = tanggalKedaluwarsa !== undefined && tanggalKedaluwarsa !== (k.tanggal_kedaluwarsa ? String(k.tanggal_kedaluwarsa).slice(0, 10) : null)
+    if (stokGudang !== k.stok_gudang || stokDisplay !== k.stok_display || edBerubah) {
+      const catatanFinal = edBerubah
+        ? [catatan, `ED diperbarui: ${tanggalKedaluwarsa || 'Belum diisi'}`].filter(Boolean).join('. ')
+        : catatan
       await simpanLog(conn, {
-        idKloter, jenis: 'penyesuaian', catatan, idUser,
+        idKloter, jenis: 'penyesuaian', catatan: catatanFinal, idUser,
         lama: k, baru: { stok_gudang: stokGudang, stok_display: stokDisplay },
       })
     }
-    return { ...olahKloter(k), stok_gudang: stokGudang, stok_display: stokDisplay }
+    return {
+      ...olahKloter(k),
+      stok_gudang: stokGudang,
+      stok_display: stokDisplay,
+      ...(tanggalKedaluwarsa !== undefined ? { tanggal_kedaluwarsa: tanggalKedaluwarsa } : {}),
+    }
   })
 }
 

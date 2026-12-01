@@ -90,6 +90,39 @@ async function refreshData() {
             />
 
             <Route
+              path="/stok/gudang"
+              element={
+                <StokPage
+                  barang={barang}
+                  setBarang={setBarang}
+                  setRiwayat={setRiwayat}
+                />
+              }
+            />
+
+            <Route
+              path="/stok/display"
+              element={
+                <StokPage
+                  barang={barang}
+                  setBarang={setBarang}
+                  setRiwayat={setRiwayat}
+                />
+              }
+            />
+
+            <Route
+              path="/stok/kedaluwarsa"
+              element={
+                <StokPage
+                  barang={barang}
+                  setBarang={setBarang}
+                  setRiwayat={setRiwayat}
+                />
+              }
+            />
+
+            <Route
               path="/stock-opname"
               element={
                 <StockOpnamePage

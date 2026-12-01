@@ -60,4 +60,12 @@ const kurangiDisplay = asyncHandler(async (req, res) => {
   res.json({ success: true, message: 'Stok display berhasil dikurangi.', data })
 })
 
-module.exports = { daftar, detail, sesuaikan, kurangiDisplay }
+const hapusKloter = asyncHandler(async (req, res) => {
+  const id = requirePositiveInt(req.params.idKloter, 'id_kloter')
+  const data = await model.hapusKloter(id, {
+    oleh: req.user.nama || req.user.username || 'Admin',
+  })
+  res.json({ success: true, message: 'Kloter berhasil dihapus.', data })
+})
+
+module.exports = { daftar, detail, sesuaikan, kurangiDisplay, hapusKloter }

@@ -37,6 +37,18 @@ import { cocokPencarian } from "../utils/brandHelpers";
 
 const LIST_PAGE_SIZE = 30;
 
+function getKloterGudangTersedia(item) {
+  return getKloterList(item).filter((k) => Number(k.stokGudang || 0) > 0);
+}
+
+function hitungStokGudangItem(item) {
+  const kloter = getKloterList(item);
+  if (kloter.length > 0) {
+    return kloter.reduce((sum, k) => sum + Number(k.stokGudang || 0), 0);
+  }
+  return Number(item?.stokGudang ?? item?.stok_gudang ?? 0);
+}
+
 export default function PergerakanPage({
   barang = [],
   setBarang,
@@ -100,7 +112,7 @@ export default function PergerakanPage({
   );
   const [kloterId, setKloterId] = useState(() => {
     const awal = barangAwal
-      ? kloterDefault(getKloterList(barangAwal))
+      ? kloterDefault(getKloterGudangTersedia(barangAwal))
       : null;
     return awal ? String(awal.id) : "";
   });
@@ -110,7 +122,7 @@ export default function PergerakanPage({
       const match = barangAktif.find((item) => item.id === barangIdAwal);
       if (match) {
         setSelectedId(match.id);
-        const awal = kloterDefault(getKloterList(match));
+        const awal = kloterDefault(getKloterGudangTersedia(match));
         setKloterId(awal ? String(awal.id) : "");
       }
     }
@@ -127,9 +139,13 @@ export default function PergerakanPage({
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
+  const barangTersediaGudang = useMemo(() => {
+    return barangAktif.filter((item) => hitungStokGudangItem(item) > 0);
+  }, [barangAktif]);
+
   const filteredBarang = useMemo(() => {
-    return barangAktif.filter((item) => cocokPencarian(item, search));
-  }, [barangAktif, search]);
+    return barangTersediaGudang.filter((item) => cocokPencarian(item, search));
+  }, [barangTersediaGudang, search]);
 
   const totalListPages = Math.max(1, Math.ceil(filteredBarang.length / LIST_PAGE_SIZE));
   const safeListPage = Math.min(listPage, totalListPages);
@@ -141,10 +157,15 @@ export default function PergerakanPage({
   const todayIso = todayISOString();
   const yesterdayIso = geserHariISO(todayIso, -1);
 
-  const kloterList = getKloterList(selectedBarang);
+  const kloterList = getKloterGudangTersedia(selectedBarang);
+  const activeKloterId = kloterList.some((k) => String(k.id) === String(kloterId))
+    ? kloterId
+    : kloterList[0]
+      ? String(kloterDefault(kloterList)?.id ?? kloterList[0].id)
+      : "";
 
   const stokView = selectedBarang
-    ? getStokView(selectedBarang, kloterId || "all")
+    ? getStokView(selectedBarang, activeKloterId || "all")
     : { gudang: 0, display: 0, total: 0, kloter: null };
 
   const stokGudang = stokView.gudang;
@@ -160,7 +181,7 @@ export default function PergerakanPage({
 
   const handlePilihBarang = (item) => {
     setSelectedId(item.id);
-    const awal = kloterDefault(getKloterList(item));
+    const awal = kloterDefault(getKloterGudangTersedia(item));
     setKloterId(awal ? String(awal.id) : "");
     setError("");
     setSuccess("");
@@ -182,7 +203,7 @@ export default function PergerakanPage({
 
     if (kloterList.length === 0) {
       setError(
-        "Barang ini belum punya kloter. Catat barang masuk terlebih dahulu."
+        "Stok gudang barang ini kosong. Catat barang masuk terlebih dahulu."
       );
       return;
     }
@@ -317,7 +338,7 @@ export default function PergerakanPage({
             </h2>
 
             <p className="mt-1 text-sm text-gray-500">
-              Pilih barang yang akan dipindahkan ke display.
+              Menampilkan {barangTersediaGudang.length.toLocaleString("id-ID")} barang yang memiliki stok di gudang.
             </p>
           </div>
 
@@ -354,7 +375,9 @@ export default function PergerakanPage({
                   />
 
                   <p className="mt-3 text-sm text-gray-500">
-                    Barang tidak ditemukan.
+                    {search.trim()
+                      ? "Barang tidak ditemukan."
+                      : "Belum ada barang dengan stok gudang tersedia."}
                   </p>
                 </div>
               ) : (
@@ -410,8 +433,8 @@ export default function PergerakanPage({
                             )}
                           </div>
 
-                          <p className="mt-1 text-xs text-gray-500">
-                            SKU: {sku} • Brand: {item.brand || "-"}
+                          <p className="mt-1 text-xs text-gray-500 tabular-nums">
+                            SKU: {sku} • Brand: {item.brand || "-"} • Gudang: {hitungStokGudangItem(item).toLocaleString("id-ID")}
                           </p>
                         </div>
 
@@ -607,7 +630,7 @@ export default function PergerakanPage({
 
                       <select
                         id="kloter-pergerakan"
-                        value={kloterId}
+                        value={activeKloterId}
                         onChange={(e) => {
                           setKloterId(e.target.value);
                           setJumlah("");
@@ -618,7 +641,7 @@ export default function PergerakanPage({
                       >
                         {kloterList.length === 0 && (
                           <option value="">
-                            Belum ada kloter
+                            Stok gudang kosong
                           </option>
                         )}
 

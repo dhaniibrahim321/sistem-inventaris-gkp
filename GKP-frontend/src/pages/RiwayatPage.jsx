@@ -4,7 +4,13 @@ import { Search } from 'lucide-react'
 import { Select, Badge, Table } from '../components/common'
 import { sortRiwayatTerbaru } from '../services/riwayatService'
 import { jenisAktivitasList } from '../services/data/riwayatData'
-import { formatTanggal } from '../utils/dateHelpers'
+import {
+  formatTanggal,
+  rentangBulanIniISO,
+  rentangBulanLaluISO,
+  rentangHariTerakhirISO,
+  todayISOString,
+} from '../utils/dateHelpers'
 import { getRiwayat } from '../services/api'
 
 const jenisBadge = {
@@ -12,6 +18,7 @@ const jenisBadge = {
   masuk: <Badge variant="success">Barang Masuk</Badge>,
   pergerakan: <Badge variant="default">Pergerakan Barang</Badge>,
   stok: <Badge variant="purple">Penyesuaian Stok</Badge>,
+  penjualan: <Badge variant="danger">Penjualan</Badge>,
   opname: <Badge variant="warning">Stok Opname</Badge>,
 }
 
@@ -68,6 +75,25 @@ export default function RiwayatPage({ riwayat, setRiwayat }) {
 
   const filterActive = tanggalMulai || tanggalAkhir || jenisFilter || skuFilter
 
+  const todayIso = todayISOString()
+  const preset7Hari = rentangHariTerakhirISO(7)
+  const presetBulanIni = rentangBulanIniISO()
+  const presetBulanLalu = rentangBulanLaluISO()
+
+  const presetTanggalList = [
+    { id: 'semua', label: 'Semua Waktu', mulai: '', akhir: '' },
+    { id: 'hari_ini', label: 'Hari Ini', mulai: todayIso, akhir: todayIso },
+    { id: '7_hari', label: '7 Hari', mulai: preset7Hari.mulai, akhir: preset7Hari.akhir },
+    { id: 'bulan_ini', label: 'Bulan Ini', mulai: presetBulanIni.mulai, akhir: presetBulanIni.akhir },
+    { id: 'bulan_lalu', label: 'Bulan Lalu', mulai: presetBulanLalu.mulai, akhir: presetBulanLalu.akhir },
+  ]
+
+  function pilihPresetTanggal(preset) {
+    setTanggalMulai(preset.mulai)
+    setTanggalAkhir(preset.akhir)
+    setDariDashboard(false)
+  }
+
   const columns = [
     {
       key: 'tanggal',
@@ -97,6 +123,43 @@ export default function RiwayatPage({ riwayat, setRiwayat }) {
       </header>
 
       <section aria-label="Filter riwayat aktivitas" className="bg-white rounded-xl border border-slate-200 shadow-sm p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-xs font-semibold text-slate-600 mr-1">
+              Rentang Cepat:
+            </span>
+            {presetTanggalList.map((preset) => {
+              const aktif =
+                tanggalMulai === preset.mulai && tanggalAkhir === preset.akhir
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => pilihPresetTanggal(preset)}
+                  aria-pressed={aktif}
+                  className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                    aktif
+                      ? 'border-[#5B528D] bg-[#5B528D] text-white'
+                      : 'border-slate-200 bg-white text-slate-600 hover:bg-[#EDEAFF] hover:text-[#5B528D]'
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              )
+            })}
+          </div>
+
+          {filterActive && (
+            <button
+              type="button"
+              onClick={resetFilter}
+              className="text-xs font-medium text-rose-600 hover:text-rose-700"
+            >
+              Reset Filter
+            </button>
+          )}
+        </div>
+
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           <div>
             <label htmlFor="riwayat-dari" className="block text-sm font-medium text-slate-700 mb-1">Dari Tanggal</label>
@@ -144,18 +207,6 @@ export default function RiwayatPage({ riwayat, setRiwayat }) {
             </div>
           </div>
         </div>
-
-        {filterActive && (
-          <div className="flex justify-end">
-            <button
-              type="button"
-              onClick={resetFilter}
-              className="text-xs font-medium text-rose-600 hover:text-rose-700"
-            >
-              Reset Filter
-            </button>
-          </div>
-        )}
       </section>
 
       {dariDashboard && (

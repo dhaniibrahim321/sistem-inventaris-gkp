@@ -11,6 +11,7 @@ import {
   PackagePlus,
   ArrowLeftRight,
   ClipboardCheck,
+  ShoppingBag,
   ChevronRight,
   X,
   Maximize2,
@@ -40,6 +41,7 @@ const activityIcon = {
   stok: { icon: Warehouse, className: 'bg-emerald-50 text-emerald-600' },
   masuk: { icon: PackagePlus, className: 'bg-violet-50 text-violet-600' },
   pergerakan: { icon: ArrowLeftRight, className: 'bg-pink-50 text-pink-600' },
+  penjualan: { icon: ShoppingBag, className: 'bg-rose-50 text-rose-600' },
   opname: { icon: ClipboardCheck, className: 'bg-amber-50 text-amber-600' },
 }
 

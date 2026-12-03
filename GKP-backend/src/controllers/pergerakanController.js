@@ -68,7 +68,7 @@ exports.createPergerakan = asyncHandler(async (req, res) => {
         400
       )
     }
-    if (kloter.tanggal_kedaluwarsa < tanggalPindah) {
+    if (kloter.tanggal_kedaluwarsa && kloter.tanggal_kedaluwarsa < tanggalPindah) {
       throw new AppError(
         `${kloter.nama_kloter} sudah kedaluwarsa (${kloter.tanggal_kedaluwarsa}) dan tidak boleh dipindahkan ke display.`,
         400

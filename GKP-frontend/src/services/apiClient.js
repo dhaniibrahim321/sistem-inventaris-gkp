@@ -51,6 +51,7 @@ apiClient.interceptors.response.use(
 
     const wrapped = new Error(message)
     wrapped.status = status
+    wrapped.response = error.response
     return Promise.reject(wrapped)
   }
 )

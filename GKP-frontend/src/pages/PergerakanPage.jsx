@@ -12,6 +12,8 @@ import {
   CheckCircle2,
   AlertTriangle,
   Loader2,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 
 import {
@@ -26,11 +28,14 @@ import {
 } from "../utils/kloterHelpers";
 import {
   formatTanggal,
+  geserHariISO,
   todayISOString,
 } from "../utils/dateHelpers";
 import { getDaftarStok } from "../services/stokService";
 import { simpanPergerakan } from "../services/pergerakanService";
 import { cocokPencarian } from "../utils/brandHelpers";
+
+const LIST_PAGE_SIZE = 30;
 
 export default function PergerakanPage({
   barang = [],
@@ -44,7 +49,7 @@ export default function PergerakanPage({
   async function muatDataBarang() {
     setLoading(true);
     try {
-      const res = await getDaftarStok({ limit: 5000 });
+      const res = await getDaftarStok({ limit: 30000 });
       if (res?.data && Array.isArray(res.data)) {
         const mapped = res.data.map((b) => ({
           id: b.id_barang,
@@ -89,6 +94,7 @@ export default function PergerakanPage({
     barangAktif.find((item) => item.id === barangIdAwal) || null;
 
   const [search, setSearch] = useState("");
+  const [listPage, setListPage] = useState(1);
   const [selectedId, setSelectedId] = useState(
     barangAwal ? barangAwal.id : null
   );
@@ -124,6 +130,16 @@ export default function PergerakanPage({
   const filteredBarang = useMemo(() => {
     return barangAktif.filter((item) => cocokPencarian(item, search));
   }, [barangAktif, search]);
+
+  const totalListPages = Math.max(1, Math.ceil(filteredBarang.length / LIST_PAGE_SIZE));
+  const safeListPage = Math.min(listPage, totalListPages);
+  const paginatedBarang = useMemo(() => {
+    const start = (safeListPage - 1) * LIST_PAGE_SIZE;
+    return filteredBarang.slice(start, start + LIST_PAGE_SIZE);
+  }, [filteredBarang, safeListPage]);
+
+  const todayIso = todayISOString();
+  const yesterdayIso = geserHariISO(todayIso, -1);
 
   const kloterList = getKloterList(selectedBarang);
 
@@ -315,7 +331,10 @@ export default function PergerakanPage({
               <input
                 type="text"
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setListPage(1);
+                }}
                 placeholder="Cari nama barang atau SKU..."
                 className="w-full rounded-lg border border-gray-300 bg-white py-2.5 pl-10 pr-4 text-sm outline-none transition focus:border-[#8A7CD9] focus:ring-2 focus:ring-[#8A7CD9]/20"
               />
@@ -339,7 +358,7 @@ export default function PergerakanPage({
                   </p>
                 </div>
               ) : (
-                filteredBarang.map((item) => {
+                paginatedBarang.map((item) => {
                   const nama =
                     item.nama ||
                     item.namaBarang ||
@@ -408,6 +427,39 @@ export default function PergerakanPage({
                 })
               )}
             </div>
+
+            {filteredBarang.length > LIST_PAGE_SIZE && (
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 pt-3 text-xs text-slate-600">
+                <span className="tabular-nums">
+                  {((safeListPage - 1) * LIST_PAGE_SIZE + 1).toLocaleString("id-ID")}–
+                  {Math.min(safeListPage * LIST_PAGE_SIZE, filteredBarang.length).toLocaleString("id-ID")} dari{" "}
+                  {filteredBarang.length.toLocaleString("id-ID")} barang
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setListPage((p) => Math.max(1, p - 1))}
+                    disabled={safeListPage <= 1}
+                    aria-label="Halaman barang sebelumnya"
+                    className="rounded-md border border-slate-300 bg-white p-1 text-slate-600 hover:bg-slate-100 disabled:opacity-40"
+                  >
+                    <ChevronLeft size={14} />
+                  </button>
+                  <span className="px-1 font-medium tabular-nums">
+                    {safeListPage} / {totalListPages}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setListPage((p) => Math.min(totalListPages, p + 1))}
+                    disabled={safeListPage >= totalListPages}
+                    aria-label="Halaman barang berikutnya"
+                    className="rounded-md border border-slate-300 bg-white p-1 text-slate-600 hover:bg-slate-100 disabled:opacity-40"
+                  >
+                    <ChevronRight size={14} />
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
 
@@ -580,9 +632,38 @@ export default function PergerakanPage({
                     </div>
 
                     <div>
-                      <label className="mb-2 block text-sm font-medium text-gray-700">
-                        Tanggal Pengisian
-                      </label>
+                      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                        <label
+                          htmlFor="tanggal-pengisian-pergerakan"
+                          className="block text-sm font-medium text-gray-700"
+                        >
+                          Tanggal Pengisian
+                        </label>
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => setTanggal(todayIso)}
+                            className={`rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                              tanggal === todayIso
+                                ? "bg-[#5B528D] text-white"
+                                : "border border-slate-200 bg-slate-50 text-slate-600 hover:bg-[#EDEAFF] hover:text-[#5B528D]"
+                            }`}
+                          >
+                            Hari Ini
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setTanggal(yesterdayIso)}
+                            className={`rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                              tanggal === yesterdayIso
+                                ? "bg-[#5B528D] text-white"
+                                : "border border-slate-200 bg-slate-50 text-slate-600 hover:bg-[#EDEAFF] hover:text-[#5B528D]"
+                            }`}
+                          >
+                            Kemarin
+                          </button>
+                        </div>
+                      </div>
 
                       <div className="relative">
                         <CalendarDays
@@ -591,7 +672,9 @@ export default function PergerakanPage({
                         />
 
                         <input
+                          id="tanggal-pengisian-pergerakan"
                           type="date"
+                          max={todayIso}
                           value={tanggal}
                           onChange={(e) =>
                             setTanggal(e.target.value)
@@ -599,6 +682,11 @@ export default function PergerakanPage({
                           className="w-full rounded-lg border border-gray-300 py-2.5 pl-10 pr-4 text-sm outline-none focus:border-[#8A7CD9] focus:ring-2 focus:ring-[#8A7CD9]/20"
                         />
                       </div>
+                      {tanggal && (
+                        <p className="mt-1 text-xs text-slate-500">
+                          Terpilih: <strong className="text-slate-700">{formatTanggal(tanggal)}</strong>
+                        </p>
+                      )}
                     </div>
 
                     <div>

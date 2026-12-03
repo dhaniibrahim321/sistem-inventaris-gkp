@@ -6,7 +6,7 @@ import { setStokDisplayHasilOpname } from '../services/barangService'
 import { buatEntriRiwayat, tambahRiwayat } from '../services/riwayatService'
 import { todayISOString } from '../utils/dateHelpers'
 import { getKloterList } from '../utils/kloterHelpers'
-import { getBrandList } from '../utils/brandHelpers'
+import { getBrandList, samaTeks, cocokPencarian } from '../utils/brandHelpers'
 
 function getStatus(selisih) {
   if (selisih === 0) return 'sesuai'
@@ -28,6 +28,16 @@ const rowClass = {
 
 const focusClass =
   'focus:outline-none focus:ring-2 focus:ring-[#8A7CD9] focus:border-[#8A7CD9]'
+
+const OPSI_KETERANGAN_OPNAME = [
+  'Terjual',
+  'Retur Pembeli',
+  'Hilang',
+  'Rusak / Pecah',
+  'Tester / Hadiah',
+  'Salah Catat',
+  'Lainnya',
+]
 
 export default function StockOpnamePage({ barang = [], setBarang, setRiwayat }) {
   const [dbBarang, setDbBarang] = useState(null)
@@ -86,13 +96,18 @@ export default function StockOpnamePage({ barang = [], setBarang, setRiwayat }) 
 
   // Stok fisik per (barang, kloter): { 'idBarang:idKloter': '12' }
   const [stokFisik, setStokFisik] = useState({})
-  // Catatan / Keterangan per (barang, kloter): { 'idBarang:idKloter': 'catatan' }
+  // Keterangan dropdown & detail catatan opsional per (barang, kloter)
+  const [alasanOpname, setAlasanOpname] = useState({})
   const [keteranganOpname, setKeteranganOpname] = useState({})
   const [successSummary, setSuccessSummary] = useState(null)
 
   function handleFisikChange(inputKey, value) {
     setSuccessSummary(null)
     setStokFisik((prev) => ({ ...prev, [inputKey]: value }))
+  }
+
+  function handleAlasanChange(inputKey, value) {
+    setAlasanOpname((prev) => ({ ...prev, [inputKey]: value }))
   }
 
   function handleKeteranganChange(inputKey, value) {
@@ -125,7 +140,9 @@ export default function StockOpnamePage({ barang = [], setBarang, setRiwayat }) 
       const display = kloter?.stokDisplay ?? 0
       const fisik = valid ? angka : null
       const selisih = valid ? fisik - display : null
-      const catatan = inputKey ? keteranganOpname[inputKey] ?? '' : ''
+      const alasan = inputKey ? String(alasanOpname[inputKey] ?? '').trim() : ''
+      const detail = inputKey ? String(keteranganOpname[inputKey] ?? '').trim() : ''
+      const catatan = [alasan, detail].filter(Boolean).join(' — ')
 
       return {
         ...item,
@@ -143,7 +160,7 @@ export default function StockOpnamePage({ barang = [], setBarang, setRiwayat }) 
         invalid,
       }
     })
-  }, [barangAktif, pilihanKloter, stokFisik, keteranganOpname])
+  }, [barangAktif, pilihanKloter, stokFisik, alasanOpname, keteranganOpname])
 
   const brandOptions = useMemo(() => getBrandList(barangAktif), [barangAktif])
 
@@ -159,14 +176,10 @@ export default function StockOpnamePage({ barang = [], setBarang, setRiwayat }) 
   }, [barangAktif])
 
   const filteredRows = useMemo(() => {
-    const kw = searchSku.trim().toLowerCase()
     return rows.filter((row) => {
-      const matchSku =
-        !kw ||
-        String(row.sku || '').toLowerCase().includes(kw) ||
-        String(row.nama || '').toLowerCase().includes(kw)
-      const matchBrand = !brandFilter || row.brand === brandFilter
-      const matchVarian = !varianFilter || row.varian === varianFilter
+      const matchSku = cocokPencarian(row, searchSku)
+      const matchBrand = !brandFilter || samaTeks(row.brand, brandFilter)
+      const matchVarian = !varianFilter || samaTeks(row.varian, varianFilter)
       return matchSku && matchBrand && matchVarian
     })
   }, [rows, searchSku, brandFilter, varianFilter])
@@ -253,6 +266,11 @@ export default function StockOpnamePage({ barang = [], setBarang, setRiwayat }) 
 
     // Hapus hanya isian yang baru disimpan.
     setStokFisik((prev) => {
+      const sisa = { ...prev }
+      rowsDiisi.forEach((row) => delete sisa[row.inputKey])
+      return sisa
+    })
+    setAlasanOpname((prev) => {
       const sisa = { ...prev }
       rowsDiisi.forEach((row) => delete sisa[row.inputKey])
       return sisa
@@ -504,17 +522,41 @@ export default function StockOpnamePage({ barang = [], setBarang, setRiwayat }) 
     {
       key: 'catatan',
       label: 'Keterangan',
-      render: (_, row) => (
-        <input
-          type="text"
-          value={row.inputKey ? keteranganOpname[row.inputKey] ?? '' : ''}
-          onChange={(e) => handleKeteranganChange(row.inputKey, e.target.value)}
-          placeholder="Catatan / keterangan..."
-          disabled={!row.kloter}
-          aria-label={`Keterangan ${row.nama}`}
-          className={`w-44 px-2.5 py-1.5 rounded-lg border text-sm disabled:bg-slate-100 disabled:cursor-not-allowed ${focusClass} border-slate-300`}
-        />
-      ),
+      render: (_, row) => {
+        const alasan = row.inputKey ? alasanOpname[row.inputKey] ?? '' : ''
+        const detail = row.inputKey ? keteranganOpname[row.inputKey] ?? '' : ''
+        return (
+          <div className="space-y-1.5 min-w-[190px]">
+            <select
+              value={alasan}
+              onChange={(e) => handleAlasanChange(row.inputKey, e.target.value)}
+              disabled={!row.kloter}
+              aria-label={`Pilih keterangan ${row.nama}`}
+              className={`w-full px-2.5 py-1.5 rounded-lg border text-sm bg-white disabled:bg-slate-100 disabled:cursor-not-allowed ${focusClass} border-slate-300`}
+            >
+              <option value="">-- Pilih Keterangan --</option>
+              {OPSI_KETERANGAN_OPNAME.map((opsi) => (
+                <option key={opsi} value={opsi}>
+                  {opsi}
+                </option>
+              ))}
+            </select>
+            <input
+              type="text"
+              value={detail}
+              onChange={(e) => handleKeteranganChange(row.inputKey, e.target.value)}
+              placeholder={
+                alasan === 'Lainnya'
+                  ? 'Tulis keterangan...'
+                  : 'Detail / no. nota (opsional)...'
+              }
+              disabled={!row.kloter}
+              aria-label={`Catatan tambahan ${row.nama}`}
+              className={`w-full px-2.5 py-1 rounded-lg border text-xs disabled:bg-slate-100 disabled:cursor-not-allowed ${focusClass} border-slate-300`}
+            />
+          </div>
+        )
+      },
     },
   ]
 

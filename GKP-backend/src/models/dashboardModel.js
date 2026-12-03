@@ -34,6 +34,7 @@ async function ringkasan({ batasGudang, batasDisplay, hariKedaluwarsa }) {
      JOIN barang b ON b.id_barang = k.id_barang
      WHERE k.is_deleted = 0 AND b.is_deleted = 0
        AND k.stok_gudang + k.stok_display > 0
+       AND k.tanggal_kedaluwarsa IS NOT NULL
        AND k.tanggal_kedaluwarsa <= DATE_ADD(CURDATE(), INTERVAL ? DAY)`,
     [hariKedaluwarsa]
   )
@@ -73,6 +74,7 @@ async function kedaluwarsa({ hari, limit }) {
      JOIN barang b ON b.id_barang = k.id_barang
      WHERE k.is_deleted = 0 AND b.is_deleted = 0
        AND k.stok_gudang + k.stok_display > 0
+       AND k.tanggal_kedaluwarsa IS NOT NULL
        AND k.tanggal_kedaluwarsa <= DATE_ADD(CURDATE(), INTERVAL ? DAY)
      ORDER BY k.tanggal_kedaluwarsa ASC, b.nama_barang ASC
      LIMIT ?`,

@@ -4,7 +4,8 @@ const { parsePagination, likeTerm, paginationMeta } = require('../utils/query')
 const stokModel = require('../models/stokModel')
 const model = require('../models/opnameModel')
 
-const MAKS_ITEM = 1000
+const MAKS_FORM_ITEM = 30000
+const MAKS_SIMPAN_ITEM = 1000
 const STATUS_VALID = ['sesuai', 'kurang', 'lebih']
 
 // Daftar barang + kloter + stok sistem untuk form opname.
@@ -12,7 +13,7 @@ const daftarForm = asyncHandler(async (req, res) => {
   const search = String(req.query.search ?? '').trim()
   const { data } = await stokModel.daftar({
     search, brand: '', status: '', batas: 0,
-    likeSearch: likeTerm(search), limit: MAKS_ITEM, offset: 0,
+    likeSearch: likeTerm(search), limit: MAKS_FORM_ITEM, offset: 0,
   })
   res.json({ success: true, data })
 })
@@ -25,7 +26,7 @@ const simpan = asyncHandler(async (req, res) => {
   if (!Array.isArray(items) || items.length === 0) {
     throw new AppError('items wajib berisi minimal satu kloter yang diopname.', 400)
   }
-  if (items.length > MAKS_ITEM) throw new AppError(`items maksimal ${MAKS_ITEM} kloter per proses.`, 400)
+  if (items.length > MAKS_SIMPAN_ITEM) throw new AppError(`items maksimal ${MAKS_SIMPAN_ITEM} kloter per proses.`, 400)
 
   const dilihat = new Set()
   const bersih = items.map((it, i) => {

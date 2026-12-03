@@ -162,6 +162,29 @@ async function main() {
     )
   }
 
+  const [idxUniqueHash] = await conn.query(
+    `SELECT INDEX_NAME
+     FROM INFORMATION_SCHEMA.STATISTICS
+     WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'log_import' AND INDEX_NAME = 'uq_import_hash'`,
+    [dbName]
+  )
+  if (idxUniqueHash.length > 0) {
+    await conn.query(`ALTER TABLE \`${dbName}\`.log_import DROP INDEX uq_import_hash`)
+  }
+
+  const [idxHashJenis] = await conn.query(
+    `SELECT INDEX_NAME
+     FROM INFORMATION_SCHEMA.STATISTICS
+     WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'log_import' AND INDEX_NAME = 'idx_import_hash_jenis'`,
+    [dbName]
+  )
+  if (idxHashJenis.length === 0) {
+    await conn.query(
+      `ALTER TABLE \`${dbName}\`.log_import
+       ADD INDEX idx_import_hash_jenis (hash_file, jenis)`
+    )
+  }
+
   await conn.end()
   console.log(`Database "${dbName}" siap dipakai.`)
 }

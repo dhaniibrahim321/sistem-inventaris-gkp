@@ -26,20 +26,10 @@ import {
   cekHashImportBarangMasuk,
   importBarangMasukExcel,
 } from '../services/barangMasukService'
-import { formatTanggal, todayISOString } from '../utils/dateHelpers'
+import { formatTanggal, geserHariISO, todayISOString } from '../utils/dateHelpers'
 
 const PAGE_SIZE = 50
-const MAX_IMPORT_ROWS = 5000
-
-const MAPPING_FIELDS = [
-  { key: 'sku', label: 'SKU / Barcode', required: true },
-  { key: 'nama', label: 'Nama Produk', required: true },
-  { key: 'qty', label: 'Qty Masuk / Fisik', required: true },
-  { key: 'brand', label: 'Brand / Merek', required: false },
-  { key: 'varian', label: 'Varian', required: false },
-  { key: 'kedaluwarsa', label: 'Kedaluwarsa (ED)', required: false },
-  { key: 'bonus', label: 'Bonus', required: false },
-]
+const MAX_IMPORT_ROWS = 25000
 
 function formatUkuranFile(bytes) {
   if (!bytes) return '0 B'
@@ -104,6 +94,7 @@ export default function ImportBarangMasukModal({
 }) {
   const fileInputRef = useRef(null)
   const today = todayISOString()
+  const yesterday = geserHariISO(today, -1)
 
   const [dragging, setDragging] = useState(false)
   const [parsing, setParsing] = useState(false)
@@ -241,16 +232,6 @@ export default function ImportBarangMasukModal({
     setSubmitError('')
   }
 
-  function handleUbahMapping(field, colIndex) {
-    setMapping((prev) => ({
-      ...prev,
-      [field]: Number(colIndex),
-    }))
-    setPage(1)
-    setConfirmed(false)
-    setSubmitError('')
-  }
-
   const preview = useMemo(() => {
     if (!sheetData) return null
     return bangunPreviewImport({
@@ -298,9 +279,11 @@ export default function ImportBarangMasukModal({
   const terlaluBanyakBaris = validRows.length > MAX_IMPORT_ROWS
   const tanggalTidakValid = !tanggalMasuk || tanggalMasuk > today
 
+  const filePenjualanDiblokir = Boolean(sheetData?.peringatanFilePenjualan)
   const bisaSimpan =
     Boolean(fileMeta) &&
     mappingWajibLengkap &&
+    !filePenjualanDiblokir &&
     !duplicateInfo &&
     !checkingHash &&
     !tanggalTidakValid &&
@@ -370,7 +353,7 @@ export default function ImportBarangMasukModal({
                 Import Excel Barang Masuk
               </h3>
               <p className="text-xs text-slate-500">
-                Upload file Excel atau CSV gudang. Kolom penting dideteksi otomatis dan bisa disesuaikan.
+                Upload file Excel atau CSV gudang (PO, All-Stock Olsera, atau Template SIGKP).
               </p>
             </div>
           </div>
@@ -559,13 +542,25 @@ export default function ImportBarangMasukModal({
                 </div>
               )}
 
-              {sheetData?.peringatanFilePenjualan && (
-                <div className="flex items-start gap-2.5 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-                  <AlertTriangle size={18} className="mt-0.5 shrink-0 text-amber-600" />
+              {filePenjualanDiblokir && (
+                <div className="flex items-start gap-2.5 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
+                  <XCircle size={18} className="mt-0.5 shrink-0 text-rose-600" />
                   <div>
-                    <p className="font-semibold">File ini terlihat seperti laporan penjualan</p>
-                    <p className="mt-0.5 text-xs text-amber-800">
-                      Sistem mendeteksi kolom khas transaksi penjualan tanpa kolom stok/kedaluwarsa. Pastikan file yang dipilih benar-benar data barang masuk.
+                    <p className="font-semibold">File ini adalah rekap penjualan POS</p>
+                    <p className="mt-0.5 text-xs text-rose-700">
+                      Sistem mendeteksi kolom transaksi penjualan. Untuk memotong stok display dari rekap penjualan Olsera, gunakan tombol <strong>Import Penjualan</strong> di halaman <strong>Stok Barang</strong> atau <strong>Stok Display</strong>.
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {!filePenjualanDiblokir && !mappingWajibLengkap && (
+                <div className="flex items-start gap-2.5 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
+                  <XCircle size={18} className="mt-0.5 shrink-0 text-rose-600" />
+                  <div>
+                    <p className="font-semibold">Format kolom tidak dikenali</p>
+                    <p className="mt-0.5 text-xs text-rose-700">
+                      Kolom wajib <strong>SKU</strong> atau <strong>Stok / Qty</strong> tidak ditemukan pada sheet ini. Pastikan file sesuai format PO / Olsera All-Stock atau gunakan tombol <strong>Download Template</strong> di kiri bawah.
                     </p>
                   </div>
                 </div>
@@ -575,19 +570,43 @@ export default function ImportBarangMasukModal({
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <h4 className="text-sm font-semibold text-slate-800">
-                      Penyesuaian Kolom & Tanggal Masuk
+                      Tanggal Masuk
                     </h4>
                     <p className="text-xs text-slate-500">
-                      Periksa hasil deteksi kolom otomatis di bawah. Ubah manual jika ada kolom yang belum pas.
+                      Tanggal kedatangan barang yang akan dicatat pada setiap kloter baru.
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => setTanggalMasuk(today)}
+                        className={`rounded-md px-2 py-1 text-xs font-medium transition-colors ${
+                          tanggalMasuk === today
+                            ? 'bg-[#5B528D] text-white'
+                            : 'border border-slate-200 bg-slate-50 text-slate-600 hover:bg-[#EDEAFF] hover:text-[#5B528D]'
+                        }`}
+                      >
+                        Hari Ini
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setTanggalMasuk(yesterday)}
+                        className={`rounded-md px-2 py-1 text-xs font-medium transition-colors ${
+                          tanggalMasuk === yesterday
+                            ? 'bg-[#5B528D] text-white'
+                            : 'border border-slate-200 bg-slate-50 text-slate-600 hover:bg-[#EDEAFF] hover:text-[#5B528D]'
+                        }`}
+                      >
+                        Kemarin
+                      </button>
+                    </div>
                     <label
                       htmlFor="import-tanggal-masuk"
-                      className="text-xs font-medium text-slate-700 whitespace-nowrap"
+                      className="sr-only"
                     >
-                      Tanggal Masuk:
+                      Tanggal Masuk
                     </label>
                     <input
                       id="import-tanggal-masuk"
@@ -605,45 +624,6 @@ export default function ImportBarangMasukModal({
                     Tanggal masuk wajib diisi dan tidak boleh melebihi hari ini.
                   </p>
                 )}
-
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                  {MAPPING_FIELDS.map((field) => {
-                    const value = mapping[field.key] ?? -1
-                    const belumDipilihWajib = field.required && value < 0
-                    return (
-                      <div key={field.key}>
-                        <label
-                          htmlFor={`map-${field.key}`}
-                          className="mb-1 flex items-center justify-between text-xs font-medium text-slate-700"
-                        >
-                          <span>{field.label}</span>
-                          {field.required ? (
-                            <span className={belumDipilihWajib ? 'text-rose-600' : 'text-slate-400'}>
-                              Wajib
-                            </span>
-                          ) : (
-                            <span className="text-slate-400">Opsional</span>
-                          )}
-                        </label>
-                        <select
-                          id={`map-${field.key}`}
-                          value={value}
-                          onChange={(e) => handleUbahMapping(field.key, e.target.value)}
-                          className={`w-full rounded-lg border px-2.5 py-1.5 text-xs text-slate-800 bg-white focus:border-[#8A7CD9] focus:outline-none focus:ring-2 focus:ring-[#8A7CD9]/25 ${
-                            belumDipilihWajib ? 'border-rose-400 bg-rose-50/40' : 'border-slate-300'
-                          }`}
-                        >
-                          <option value={-1}>-- Tidak dipakai --</option>
-                          {(sheetData?.headers || []).map((h) => (
-                            <option key={h.index} value={h.index}>
-                              {h.label}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    )
-                  })}
-                </div>
 
                 {mapping.bonus >= 0 && (
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
@@ -675,11 +655,11 @@ export default function ImportBarangMasukModal({
                   </div>
                 )}
 
-                {mapping.kedaluwarsa < 0 && (
+                {mappingWajibLengkap && !filePenjualanDiblokir && mapping.kedaluwarsa < 0 && (
                   <div className="flex items-start gap-2 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
                     <Info size={14} className="mt-0.5 shrink-0 text-[#5B528D]" />
                     <span>
-                      Kolom kedaluwarsa tidak dipilih. Kloter untuk baris dengan stok &gt; 0 tetap dibuat dengan status <strong>ED belum diisi</strong> dan dapat dilengkapi nanti melalui halaman Stok Barang.
+                      Kolom kedaluwarsa tidak tersedia pada file ini. Kloter dengan stok &gt; 0 tetap dibuat dengan status <strong>ED belum diisi</strong> dan dapat dilengkapi melalui halaman Stok Barang.
                       {preview?.summary?.barisDilewatiFooter > 0
                         ? ` (${preview.summary.barisDilewatiFooter} baris kosong/footer PO dilewati otomatis.)`
                         : ''}
@@ -688,7 +668,7 @@ export default function ImportBarangMasukModal({
                 )}
               </div>
 
-              {preview && (
+              {preview && mappingWajibLengkap && !filePenjualanDiblokir && (
                 <>
                   <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
                     <div className="rounded-lg border border-slate-200 bg-white px-3 py-2.5">

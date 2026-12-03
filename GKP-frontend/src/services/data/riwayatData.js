@@ -5,5 +5,6 @@ export const jenisAktivitasList = [
   { value: 'masuk', label: 'Barang Masuk' },
   { value: 'pergerakan', label: 'Pergerakan Barang' },
   { value: 'stok', label: 'Penyesuaian Stok' },
+  { value: 'penjualan', label: 'Penjualan' },
   { value: 'opname', label: 'Stok Opname' },
 ]

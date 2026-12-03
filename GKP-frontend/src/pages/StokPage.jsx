@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import * as stokService from '../services/stokService'
-import { Pencil, Minus, Trash2 } from 'lucide-react'
+import { FileSpreadsheet, Pencil, Minus, Trash2 } from 'lucide-react'
 
-import { Badge, Table } from '../components/common'
+import { Badge, Button, Table } from '../components/common'
+import ImportPenjualanModal from '../components/ImportPenjualanModal'
+import { getRiwayat } from '../services/api'
 import {
   KadaluarsaCell,
   KadaluarsaKloterCell,
@@ -69,11 +71,12 @@ export default function StokBarangPage({
   const [dbBarang, setDbBarang] = useState(null)
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
+  const [modalImportPenjualan, setModalImportPenjualan] = useState(false)
 
   const muatDataStok = useCallback(async ({ withLoading = true } = {}) => {
     try {
       if (withLoading) setLoading(true)
-      const res = await stokService.getDaftarStok({ limit: 5000 })
+      const res = await stokService.getDaftarStok({ limit: 30000 })
       if (res && Array.isArray(res.data)) {
         setDbBarang(mapDaftarStokResponse(res.data))
       }
@@ -83,6 +86,20 @@ export default function StokBarangPage({
       setLoading(false)
     }
   }, [])
+
+  const handleImportPenjualanSuccess = useCallback(async () => {
+    await muatDataStok()
+    if (typeof setRiwayat === 'function') {
+      try {
+        const dataRiwayat = await getRiwayat()
+        if (Array.isArray(dataRiwayat)) {
+          setRiwayat(dataRiwayat)
+        }
+      } catch (err) {
+        console.warn('Gagal menyinkronkan riwayat setelah import penjualan:', err.message)
+      }
+    }
+  }, [muatDataStok, setRiwayat])
 
   useEffect(() => {
     muatDataStok({ withLoading: false })
@@ -960,11 +977,18 @@ export default function StokBarangPage({
         </div>
 
         {viewMeta.hasHeaderActionSlot && (
-          /* Area tombol aksi pojok kanan atas untuk tombol Import Penjualan pada /stok dan /stok/display */
           <div
             id="stok-header-actions"
-            className="flex flex-wrap items-center gap-2.5 empty:hidden"
-          />
+            className="flex flex-wrap items-center gap-2.5"
+          >
+            <Button
+              type="button"
+              onClick={() => setModalImportPenjualan(true)}
+            >
+              <FileSpreadsheet size={16} className="mr-1.5" />
+              Import Penjualan
+            </Button>
+          </div>
         )}
       </header>
 
@@ -1042,6 +1066,12 @@ export default function StokBarangPage({
         simpanEdit={simpanEdit}
         simpanKurangi={simpanKurangi}
         simpanHapus={simpanHapus}
+      />
+
+      <ImportPenjualanModal
+        isOpen={modalImportPenjualan}
+        onClose={() => setModalImportPenjualan(false)}
+        onSuccess={handleImportPenjualanSuccess}
       />
     </div>
   )

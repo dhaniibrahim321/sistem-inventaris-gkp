@@ -21,7 +21,7 @@ const {
   buildPagination,
 } = require('../utils/helpers')
 
-const MAX_IMPORT_ROWS = 5000
+const MAX_IMPORT_ROWS = 25000
 const HASH_RE = /^[a-f0-9]{64}$/i
 
 function cleanSpaces(value) {

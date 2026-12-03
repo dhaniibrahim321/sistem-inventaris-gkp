@@ -44,7 +44,7 @@ exports.createPergerakan = asyncHandler(async (req, res) => {
     max: maxJumlahTransaksi(),
   })
   const tanggalPindah = requireDate(body.tanggal_pindah, 'Tanggal pindah')
-  const letakRak = requireString(body.letak_rak, 'Letak rak display', { max: 100 })
+  const letakRak = optionalString(body.letak_rak, 'Letak rak display', { max: 100 }) || ''
   const catatan = optionalString(body.catatan, 'Catatan', { max: 1000 })
 
   if (tanggalPindah > todayInAppTimezone()) {
@@ -68,7 +68,7 @@ exports.createPergerakan = asyncHandler(async (req, res) => {
         400
       )
     }
-    if (kloter.tanggal_kedaluwarsa < tanggalPindah) {
+    if (kloter.tanggal_kedaluwarsa && kloter.tanggal_kedaluwarsa < tanggalPindah) {
       throw new AppError(
         `${kloter.nama_kloter} sudah kedaluwarsa (${kloter.tanggal_kedaluwarsa}) dan tidak boleh dipindahkan ke display.`,
         400

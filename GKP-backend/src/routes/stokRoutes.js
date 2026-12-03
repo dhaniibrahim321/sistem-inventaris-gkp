@@ -8,5 +8,6 @@ router.get('/', c.daftar)                                  // daftar stok + penc
 router.get('/barang/:idBarang', c.detail)                  // detail stok satu barang (+ kloter)
 router.put('/kloter/:idKloter', c.sesuaikan)               // penyesuaian manual gudang & display
 router.post('/kloter/:idKloter/kurangi-display', c.kurangiDisplay)
+router.delete('/kloter/:idKloter', c.hapusKloter)         // soft-delete kloter stok
 
 module.exports = router

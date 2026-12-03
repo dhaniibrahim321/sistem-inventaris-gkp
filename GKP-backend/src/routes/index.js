@@ -12,6 +12,7 @@ const routes = [
   { prefix: '/barang', file: './barang.js' },
   { prefix: '/riwayat', file: './riwayatRoutes.js' },
   { prefix: '/barang-masuk', file: './barangMasukRoutes.js' },
+  { prefix: '/penjualan', file: './penjualanRoutes.js' },
   { prefix: '/pergerakan', file: './pergerakanRoutes.js' },
   { prefix: '/kloter', file: './kloterRoutes.js' },
 ]

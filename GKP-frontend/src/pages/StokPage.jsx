@@ -166,6 +166,7 @@ export default function StokBarangPage({
   const [stokDisplay, setStokDisplay] = useState('')
   const [tanggalKedaluwarsa, setTanggalKedaluwarsa] = useState('')
   const [jumlahKurang, setJumlahKurang] = useState('')
+  const [alasanKurang, setAlasanKurang] = useState('')
   const [catatan, setCatatan] = useState('')
   const [error, setError] = useState('')
 
@@ -350,6 +351,7 @@ export default function StokBarangPage({
         : ''
     )
     setJumlahKurang('')
+    setAlasanKurang('')
     setError('')
   }
 
@@ -435,12 +437,12 @@ export default function StokBarangPage({
       })
       await muatDataStok()
     } catch (apiErr) {
-      if (apiErr.response?.data?.message) {
-        setError(apiErr.response.data.message)
-        setSubmitting(false)
-        return
-      }
-      console.warn('Backend sesuaikan stok error, fallback lokal:', apiErr.message)
+      setError(
+        apiErr.response?.data?.message ||
+          apiErr.message ||
+          'Gagal menyesuaikan stok kloter.'
+      )
+      return
     } finally {
       setSubmitting(false)
     }
@@ -497,22 +499,24 @@ export default function StokBarangPage({
 
     const displayBaru = modalKloter.stokDisplay - jumlah
     const satuan = modalItem.satuan || 'pcs'
+    const alasanTrim = alasanKurang.trim()
     const catatanTrim = catatan.trim()
+    const catatanGabungan = [alasanTrim, catatanTrim].filter(Boolean).join(' — ')
 
     setSubmitting(true)
     try {
       await stokService.kurangiStokDisplay(modalKloter.id, {
         jumlah,
-        catatan: catatanTrim || undefined,
+        catatan: catatanGabungan || undefined,
       })
       await muatDataStok()
     } catch (apiErr) {
-      if (apiErr.response?.data?.message) {
-        setError(apiErr.response.data.message)
-        setSubmitting(false)
-        return
-      }
-      console.warn('Backend kurangi stok error, fallback lokal:', apiErr.message)
+      setError(
+        apiErr.response?.data?.message ||
+          apiErr.message ||
+          'Gagal mengurangi stok display.'
+      )
+      return
     } finally {
       setSubmitting(false)
     }
@@ -538,7 +542,7 @@ export default function StokBarangPage({
             keterangan:
               `Stok Kloter ${modalKloter.nomor} dikurangi -${jumlah} ${satuan}. ` +
               `Display ${modalKloter.stokDisplay} → ${displayBaru}. ` +
-              (catatanTrim ? `Catatan: ${catatanTrim}` : ''),
+              (catatanGabungan ? `Catatan: ${catatanGabungan}` : ''),
           })
         )
       )
@@ -558,11 +562,12 @@ export default function StokBarangPage({
       await stokService.hapusKloter(kloter.id)
       await muatDataStok()
     } catch (apiErr) {
-      if (apiErr.response?.data?.message) {
-        setError(apiErr.response.data.message)
-        return
-      }
-      console.warn('Backend hapus kloter error, fallback lokal:', apiErr.message)
+      setError(
+        apiErr.response?.data?.message ||
+          apiErr.message ||
+          'Gagal menghapus kloter.'
+      )
+      return
     } finally {
       setSubmitting(false)
     }
@@ -1059,6 +1064,8 @@ export default function StokBarangPage({
         setTanggalKedaluwarsa={setTanggalKedaluwarsa}
         jumlahKurang={jumlahKurang}
         setJumlahKurang={setJumlahKurang}
+        alasanKurang={alasanKurang}
+        setAlasanKurang={setAlasanKurang}
         catatan={catatan}
         setCatatan={setCatatan}
         error={error}

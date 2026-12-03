@@ -7,6 +7,8 @@ import {
   ImagePlus,
   AlertTriangle,
   Package,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react'
 
 import { Button, Input, Modal } from '../components/common'
@@ -24,6 +26,8 @@ import {
   cocokPencarian,
 } from '../utils/brandHelpers'
 
+const PAGE_SIZE = 48
+
 const emptyForm = {
   sku: '',
   nama: '',
@@ -38,6 +42,7 @@ const focusClass =
 export default function BarangPage({ barang, refreshData }) {
   const [search, setSearch] = useState('')
   const [brandFilter, setBrandFilter] = useState('')
+  const [page, setPage] = useState(1)
 
   const [formModalOpen, setFormModalOpen] = useState(false)
   const [editingId, setEditingId] = useState(null)
@@ -60,6 +65,15 @@ export default function BarangPage({ barang, refreshData }) {
 
     return matchSearch && matchBrand
   })
+
+  const totalPages = Math.max(1, Math.ceil(filteredItems.length / PAGE_SIZE))
+  const safePage = Math.min(page, totalPages)
+  const paginatedItems = filteredItems.slice(
+    (safePage - 1) * PAGE_SIZE,
+    safePage * PAGE_SIZE
+  )
+  const startItem = filteredItems.length === 0 ? 0 : (safePage - 1) * PAGE_SIZE + 1
+  const endItem = Math.min(safePage * PAGE_SIZE, filteredItems.length)
 
   function openAddModal() {
     setEditingId(null)
@@ -276,7 +290,10 @@ export default function BarangPage({ barang, refreshData }) {
             id="search-barang"
             type="text"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {
+              setSearch(e.target.value)
+              setPage(1)
+            }}
             placeholder="Cari nama barang, varian, brand, atau SKU..."
             className={`w-full pl-9 pr-3 py-2 rounded-lg border border-slate-300 text-sm ${focusClass}`}
           />
@@ -289,7 +306,10 @@ export default function BarangPage({ barang, refreshData }) {
           <select
             id="brandFilter"
             value={filterAktif}
-            onChange={(e) => setBrandFilter(e.target.value)}
+            onChange={(e) => {
+              setBrandFilter(e.target.value)
+              setPage(1)
+            }}
             className={`w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white ${focusClass}`}
           >
             <option value="">Semua Brand</option>
@@ -314,87 +334,120 @@ export default function BarangPage({ barang, refreshData }) {
             </p>
           </div>
         ) : (
-          <ul className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
-            {filteredItems.map((item, index) => (
-              <li
-                key={item.id}
-                className="flex items-center gap-3 rounded-lg border border-[#C2B6FE]/60 bg-[#EDEAFF]/60 p-3 shadow-xs transition hover:border-[#8A7CD9] hover:bg-[#EDEAFF]"
-              >
-                {/* FOTO PRODUK (ukuran ringkas 56x56 seperti Pencatatan & Pergerakan) */}
-                <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-lg border border-white bg-white flex items-center justify-center">
-                  {item.gambar ? (
-                    <img
-                      src={item.gambar}
-                      alt={item.nama}
-                      className="h-full w-full object-cover"
-                    />
-                  ) : (
-                    <Package size={24} className="text-slate-300" />
-                  )}
-                  <span
-                    className="absolute left-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#5B528D]/85 px-1 text-[10px] font-semibold text-white"
-                    title="Nomor urut"
-                  >
-                    {index + 1}
-                  </span>
-                </div>
-
-                {/* INFO PRODUK */}
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <p
-                      className="truncate text-sm font-semibold text-slate-800"
-                      title={item.nama}
-                    >
-                      {item.nama}
-                    </p>
-                    {item.varian && (
-                      <span className="shrink-0 rounded bg-[#8A7CD9]/20 px-1.5 py-0.5 text-[10px] font-medium text-[#5B528D]">
-                        {item.varian}
-                      </span>
+          <div className="space-y-4">
+            <ul className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+              {paginatedItems.map((item, index) => (
+                <li
+                  key={item.id}
+                  className="flex items-center gap-3 rounded-lg border border-[#C2B6FE]/60 bg-[#EDEAFF]/60 p-3 shadow-xs transition hover:border-[#8A7CD9] hover:bg-[#EDEAFF]"
+                >
+                  <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-lg border border-white bg-white flex items-center justify-center">
+                    {item.gambar ? (
+                      <img
+                        src={item.gambar}
+                        alt={item.nama}
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <Package size={24} className="text-slate-300" />
                     )}
+                    <span
+                      className="absolute left-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#5B528D]/85 px-1 text-[10px] font-semibold text-white tabular-nums"
+                      title="Nomor urut"
+                    >
+                      {(safePage - 1) * PAGE_SIZE + index + 1}
+                    </span>
                   </div>
 
-                  <p className="mt-0.5 truncate text-xs text-slate-500">
-                    SKU: {item.sku} • Brand: {item.brand || '-'}
-                  </p>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <p
+                        className="truncate text-sm font-semibold text-slate-800"
+                        title={item.nama}
+                      >
+                        {item.nama}
+                      </p>
+                      {item.varian && (
+                        <span className="shrink-0 rounded bg-[#8A7CD9]/20 px-1.5 py-0.5 text-[10px] font-medium text-[#5B528D]">
+                          {item.varian}
+                        </span>
+                      )}
+                    </div>
+
+                    <p className="mt-0.5 truncate text-xs text-slate-500">
+                      SKU: {item.sku} • Brand: {item.brand || '-'}
+                    </p>
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => handleTambahVarian(item)}
+                      className="flex items-center gap-0.5 rounded-lg bg-white px-2 py-1.5 text-[11px] font-medium text-[#5B528D] shadow-xs transition-colors hover:bg-[#8A7CD9] hover:text-white"
+                      title="Tambah Varian Baru untuk Produk Ini"
+                    >
+                      <Plus size={12} />
+                      <span>Varian</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => openEditModal(item)}
+                      className="rounded-lg p-1.5 text-slate-500 transition-colors hover:bg-white hover:text-[#5B528D]"
+                      aria-label={`Edit ${item.nama}`}
+                      title="Edit Barang"
+                    >
+                      <Pencil size={15} />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => openDeleteModal(item)}
+                      className="rounded-lg p-1.5 text-slate-500 transition-colors hover:bg-white hover:text-red-600"
+                      aria-label={`Hapus ${item.nama}`}
+                      title="Hapus Barang"
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+
+            {filteredItems.length > PAGE_SIZE && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs text-slate-600">
+                <span className="tabular-nums">
+                  Menampilkan {startItem.toLocaleString('id-ID')}–{endItem.toLocaleString('id-ID')} dari{' '}
+                  {filteredItems.length.toLocaleString('id-ID')} barang
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    disabled={safePage <= 1}
+                    aria-label="Halaman sebelumnya"
+                    className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1 font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
+                    <ChevronLeft size={14} />
+                    <span>Sebelumnya</span>
+                  </button>
+                  <span className="px-2 font-medium text-slate-700 tabular-nums">
+                    {safePage.toLocaleString('id-ID')} / {totalPages.toLocaleString('id-ID')}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                    disabled={safePage >= totalPages}
+                    aria-label="Halaman berikutnya"
+                    className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1 font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
+                    <span>Berikutnya</span>
+                    <ChevronRight size={14} />
+                  </button>
                 </div>
-
-                {/* AKSI */}
-                <div className="flex shrink-0 items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => handleTambahVarian(item)}
-                    className="flex items-center gap-0.5 rounded-lg bg-white px-2 py-1.5 text-[11px] font-medium text-[#5B528D] shadow-xs transition-colors hover:bg-[#8A7CD9] hover:text-white"
-                    title="Tambah Varian Baru untuk Produk Ini"
-                  >
-                    <Plus size={12} />
-                    <span>Varian</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => openEditModal(item)}
-                    className="rounded-lg p-1.5 text-slate-500 transition-colors hover:bg-white hover:text-[#5B528D]"
-                    aria-label={`Edit ${item.nama}`}
-                    title="Edit Barang"
-                  >
-                    <Pencil size={15} />
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => openDeleteModal(item)}
-                    className="rounded-lg p-1.5 text-slate-500 transition-colors hover:bg-white hover:text-red-600"
-                    aria-label={`Hapus ${item.nama}`}
-                    title="Hapus Barang"
-                  >
-                    <Trash2 size={15} />
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ul>
+              </div>
+            )}
+          </div>
         )}
       </section>
 

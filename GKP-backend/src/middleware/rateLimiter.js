@@ -62,10 +62,23 @@ const changePasswordLimiter = rateLimit({
   },
 })
 
+const importLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    status: 'error',
+    message: 'Terlalu banyak proses import dalam waktu singkat. Silakan tunggu 15 menit sebelum mengulang.',
+    data: null,
+  },
+})
+
 module.exports = {
   apiLimiter,
   loginLimiter,
   registerLimiter,
   resetPasswordLimiter,
   changePasswordLimiter,
+  importLimiter,
 }

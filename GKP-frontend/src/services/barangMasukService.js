@@ -19,7 +19,7 @@ export async function cekHashImportBarangMasuk(hash) {
 
 export async function importBarangMasukExcel(payload) {
   const response = await apiClient.post('/barang-masuk/import', payload, {
-    timeout: 60000,
+    timeout: 120000,
   })
   return response.data
 }

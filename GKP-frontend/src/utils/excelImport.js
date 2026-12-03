@@ -144,12 +144,31 @@ const SALES_HEADER_MARKERS = [
   'receipt',
   'order no',
   'order number',
+  'order time',
+  'order source',
+  'serve by',
+  'sales name',
+  'sales email',
   'kasir',
   'cashier',
   'grand total',
   'total bayar',
   'metode pembayaran',
   'payment method',
+]
+
+const WAREHOUSE_ONLY_MARKERS = [
+  'cek gudang',
+  'fisik datang',
+  'qty po',
+  'jumlah po',
+  'stok awal',
+  'stock',
+  'stok',
+  'kedaluwarsa',
+  'kadaluarsa',
+  'expired',
+  'exp date',
 ]
 
 const MONTH_MAP = {
@@ -303,7 +322,7 @@ export async function hitungHashFile(arrayBuffer) {
   return sha256Fallback(arrayBuffer)
 }
 
-function normalisasiHeader(teks) {
+export function normalisasiHeader(teks) {
   return String(teks ?? '')
     .toLowerCase()
     .replace(/[._\-/():]+/g, ' ')
@@ -311,7 +330,7 @@ function normalisasiHeader(teks) {
     .trim()
 }
 
-function rapikanSpasi(teks) {
+export function rapikanSpasi(teks) {
   return String(teks ?? '')
     .replace(/\s+/g, ' ')
     .trim()
@@ -339,7 +358,7 @@ function cocokFieldHeader(headerNorm, field) {
   return 0
 }
 
-function ekstrakMatrixSheet(sheet) {
+export function ekstrakMatrixSheet(sheet) {
   const ref = sheet['!ref']
   if (!ref) return []
   const range = XLSX.utils.decode_range(ref)
@@ -370,7 +389,7 @@ function ekstrakMatrixSheet(sheet) {
   return matrix
 }
 
-function nilaiTeksSel(cell, { untukSku = false } = {}) {
+export function nilaiTeksSel(cell, { untukSku = false } = {}) {
   if (!cell || cell.type === 'empty') return ''
   if (cell.type === 's') return rapikanSpasi(cell.raw)
   if (cell.type === 'n') {
@@ -468,8 +487,10 @@ function deteksiHeaderDanMapping(matrix) {
   const punyaPenandaPenjualan = headers.some((h) =>
     SALES_HEADER_MARKERS.some((marker) => h.normalized === marker || h.normalized.includes(marker))
   )
-  const peringatanFilePenjualan =
-    punyaPenandaPenjualan && bestMapping.kedaluwarsa === undefined && bestMapping.qty === undefined
+  const punyaPenandaGudang = headers.some((h) =>
+    WAREHOUSE_ONLY_MARKERS.some((marker) => h.normalized === marker)
+  )
+  const peringatanFilePenjualan = punyaPenandaPenjualan && !punyaPenandaGudang
 
   return {
     headerIndex: bestIndex,

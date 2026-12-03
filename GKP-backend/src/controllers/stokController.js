@@ -10,7 +10,7 @@ function batasMenipis(q) {
 }
 
 const daftar = asyncHandler(async (req, res) => {
-  const pg = parsePagination(req.query, { defaultLimit: 20, maxLimit: 10000 })
+  const pg = parsePagination(req.query, { defaultLimit: 20, maxLimit: 30000 })
   const search = String(req.query.search ?? '').trim()
   const brand = String(req.query.brand ?? '').trim()
   const status = req.query.status ? String(req.query.status).toLowerCase() : ''

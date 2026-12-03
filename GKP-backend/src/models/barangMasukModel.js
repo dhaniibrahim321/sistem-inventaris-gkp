@@ -2,6 +2,8 @@ const pool = require('../config/db')
 const AppError = require('../utils/AppError')
 const { escapeLike, withTransaction } = require('../utils/helpers')
 
+const CHUNK_SIZE = 500
+
 async function create(conn, { idKloter, jumlah, tanggalMasuk, lokasiRak, catatan, idUser, idImport = null }) {
   const [result] = await conn.query(
     `INSERT INTO log_barang_masuk (id_kloter, jumlah, tanggal_masuk, lokasi_rak, catatan, id_user, id_import)
@@ -11,15 +13,16 @@ async function create(conn, { idKloter, jumlah, tanggalMasuk, lokasiRak, catatan
   return result.insertId
 }
 
-async function findImportByHash(hashFile, db = pool) {
+async function findImportByHash(hashFile, db = pool, { forUpdate = false } = {}) {
+  const lockSql = forUpdate ? ' FOR UPDATE' : ''
   const [rows] = await db.query(
     `SELECT i.id_import, i.jenis, i.nama_file, i.hash_file,
             i.jumlah_baris, i.jumlah_barang_baru, i.jumlah_kloter, i.total_qty,
             i.created_at, u.nama AS nama_user
      FROM log_import i
      JOIN users u ON u.id_user = i.id_user
-     WHERE i.hash_file = ?
-     LIMIT 1`,
+     WHERE i.hash_file = ? AND i.jenis = 'barang_masuk'
+     LIMIT 1${lockSql}`,
     [hashFile]
   )
   return rows[0] || null
@@ -42,7 +45,7 @@ function formatDuplicateImportMessage(existing) {
 
 async function importBatch({ namaFile, hashFile, tanggalMasuk, items, idUser, userNama }) {
   return withTransaction(async (conn) => {
-    const existingImport = await findImportByHash(hashFile, conn)
+    const existingImport = await findImportByHash(hashFile, conn, { forUpdate: true })
     if (existingImport) {
       throw new AppError(formatDuplicateImportMessage(existingImport), 409, {
         existing_import: existingImport,
@@ -76,131 +79,68 @@ async function importBatch({ namaFile, hashFile, tanggalMasuk, items, idUser, us
       maxKloterMap.set(Number(row.id_barang), Number(row.maks || 0))
     }
 
-    let idImport
-    try {
-      const [importResult] = await conn.query(
-        `INSERT INTO log_import
-           (jenis, nama_file, hash_file, jumlah_baris, jumlah_barang_baru, jumlah_kloter, total_qty, id_user)
-         VALUES ('barang_masuk', ?, ?, 0, 0, 0, 0, ?)`,
-        [namaFile, hashFile, idUser]
-      )
-      idImport = importResult.insertId
-    } catch (err) {
-      if (err.code === 'ER_DUP_ENTRY') {
-        const dup = await findImportByHash(hashFile, conn)
-        throw new AppError(
-          dup ? formatDuplicateImportMessage(dup) : 'File ini sudah pernah di-import sebelumnya.',
-          409,
-          dup ? { existing_import: dup } : null
-        )
-      }
-      throw err
-    }
-
     let jumlahBarangBaru = 0
     let jumlahBarangLama = 0
-    let jumlahKloter = 0
-    let jumlahStokNol = 0
-    let totalQty = 0
     const rowErrors = []
+    const newBarangList = []
+    const reactivateList = []
 
     for (const item of items) {
       const skuKey = item.sku.toLowerCase()
-      let record = skuMap.get(skuKey)
-      let idBarang
+      const record = skuMap.get(skuKey)
 
       if (record && Number(record.is_deleted) === 0) {
-        idBarang = Number(record.id_barang)
         jumlahBarangLama += 1
-      } else {
-        if (!item.nama_barang) {
-          rowErrors.push({
-            row: item.row_number,
-            sku: item.sku,
-            message: 'Nama produk wajib diisi untuk SKU baru.',
-          })
-          continue
-        }
+        continue
+      }
 
-        let brandFinal = item.brand
-        if (brandFinal) {
-          const brandKey = brandFinal.toLowerCase()
-          if (brandMap.has(brandKey)) {
-            brandFinal = brandMap.get(brandKey)
-          } else {
-            brandMap.set(brandKey, brandFinal)
-          }
-        }
+      if (!item.nama_barang) {
+        rowErrors.push({
+          row: item.row_number,
+          sku: item.sku,
+          message: 'Nama produk wajib diisi untuk SKU baru.',
+        })
+        continue
+      }
 
-        if (record && Number(record.is_deleted) === 1) {
-          idBarang = Number(record.id_barang)
-          await conn.query(
-            `UPDATE barang
-             SET is_deleted = 0, nama_barang = ?, varian = ?, brand = ?
-             WHERE id_barang = ?`,
-            [item.nama_barang, item.varian, brandFinal, idBarang]
-          )
-          record = {
-            id_barang: idBarang,
-            sku: record.sku,
-            nama_barang: item.nama_barang,
-            varian: item.varian,
-            brand: brandFinal,
-            is_deleted: 0,
-          }
-          skuMap.set(skuKey, record)
-          jumlahBarangBaru += 1
+      let brandFinal = item.brand
+      if (brandFinal) {
+        const brandKey = brandFinal.toLowerCase()
+        if (brandMap.has(brandKey)) {
+          brandFinal = brandMap.get(brandKey)
         } else {
-          const [insertBarang] = await conn.query(
-            `INSERT INTO barang (sku, nama_barang, varian, brand, foto_url)
-             VALUES (?, ?, ?, ?, NULL)`,
-            [item.sku, item.nama_barang, item.varian, brandFinal]
-          )
-          idBarang = Number(insertBarang.insertId)
-          record = {
-            id_barang: idBarang,
-            sku: item.sku,
-            nama_barang: item.nama_barang,
-            varian: item.varian,
-            brand: brandFinal,
-            is_deleted: 0,
-          }
-          skuMap.set(skuKey, record)
-          jumlahBarangBaru += 1
+          brandMap.set(brandKey, brandFinal)
         }
       }
 
-      if (item.qty > 0) {
-        const nextNomor = (maxKloterMap.get(idBarang) || 0) + 1
-        maxKloterMap.set(idBarang, nextNomor)
-        const namaKloter = `Kloter ${nextNomor}`
-
-        const [insertKloter] = await conn.query(
-          `INSERT INTO kloter_stok
-             (id_barang, nama_kloter, tanggal_kedaluwarsa, stok_gudang, stok_display)
-           VALUES (?, ?, ?, ?, 0)`,
-          [idBarang, namaKloter, item.tanggal_kedaluwarsa, item.qty]
-        )
-
-        const catatanPrefix = `Import Excel: ${namaFile}`
-        const catatanFinal = item.catatan
-          ? `${catatanPrefix} — ${item.catatan}`.slice(0, 1000)
-          : catatanPrefix.slice(0, 1000)
-
-        await create(conn, {
-          idKloter: Number(insertKloter.insertId),
-          jumlah: item.qty,
-          tanggalMasuk,
-          lokasiRak: null,
-          catatan: catatanFinal,
-          idUser,
-          idImport,
+      if (record && Number(record.is_deleted) === 1) {
+        const idBarang = Number(record.id_barang)
+        reactivateList.push({
+          idBarang,
+          namaBarang: item.nama_barang,
+          varian: item.varian,
+          brand: brandFinal,
         })
-
-        jumlahKloter += 1
-        totalQty += item.qty
+        skuMap.set(skuKey, {
+          id_barang: idBarang,
+          sku: record.sku,
+          nama_barang: item.nama_barang,
+          varian: item.varian,
+          brand: brandFinal,
+          is_deleted: 0,
+        })
+        jumlahBarangBaru += 1
       } else {
-        jumlahStokNol += 1
+        newBarangList.push([item.sku, item.nama_barang, item.varian, brandFinal, null])
+        skuMap.set(skuKey, {
+          id_barang: null,
+          sku: item.sku,
+          nama_barang: item.nama_barang,
+          varian: item.varian,
+          brand: brandFinal,
+          is_deleted: 0,
+        })
+        jumlahBarangBaru += 1
       }
     }
 
@@ -209,6 +149,123 @@ async function importBatch({ namaFile, hashFile, tanggalMasuk, items, idUser, us
         `Terdapat ${rowErrors.length} baris yang gagal divalidasi. Semua perubahan dibatalkan.`,
         400,
         { errors: rowErrors.slice(0, 50) }
+      )
+    }
+
+    const [importResult] = await conn.query(
+      `INSERT INTO log_import
+         (jenis, nama_file, hash_file, jumlah_baris, jumlah_barang_baru, jumlah_kloter, total_qty, id_user)
+       VALUES ('barang_masuk', ?, ?, 0, 0, 0, 0, ?)`,
+      [namaFile, hashFile, idUser]
+    )
+    const idImport = importResult.insertId
+
+    for (const item of reactivateList) {
+      await conn.query(
+        `UPDATE barang
+         SET is_deleted = 0, nama_barang = ?, varian = ?, brand = ?
+         WHERE id_barang = ?`,
+        [item.namaBarang, item.varian, item.brand, item.idBarang]
+      )
+    }
+
+    for (let i = 0; i < newBarangList.length; i += CHUNK_SIZE) {
+      const chunk = newBarangList.slice(i, i + CHUNK_SIZE)
+      await conn.query(
+        'INSERT INTO barang (sku, nama_barang, varian, brand, foto_url) VALUES ?',
+        [chunk]
+      )
+      const chunkSkus = chunk.map((r) => r[0])
+      const [insertedRows] = await conn.query(
+        'SELECT id_barang, sku FROM barang WHERE sku IN (?)',
+        [chunkSkus]
+      )
+      for (const row of insertedRows) {
+        const key = String(row.sku).trim().toLowerCase()
+        const entry = skuMap.get(key)
+        if (entry) entry.id_barang = Number(row.id_barang)
+      }
+    }
+
+    let jumlahKloter = 0
+    let jumlahStokNol = 0
+    let totalQty = 0
+    const kloterQueue = []
+    const catatanPrefix = `Import Excel: ${namaFile}`
+
+    for (const item of items) {
+      if (item.qty <= 0) {
+        jumlahStokNol += 1
+        continue
+      }
+
+      const record = skuMap.get(item.sku.toLowerCase())
+      const idBarang = Number(record.id_barang)
+      const nextNomor = (maxKloterMap.get(idBarang) || 0) + 1
+      maxKloterMap.set(idBarang, nextNomor)
+      const namaKloter = `Kloter ${nextNomor}`
+      const catatanFinal = item.catatan
+        ? `${catatanPrefix} — ${item.catatan}`.slice(0, 1000)
+        : catatanPrefix.slice(0, 1000)
+
+      kloterQueue.push({
+        idBarang,
+        namaKloter,
+        tanggalKedaluwarsa: item.tanggal_kedaluwarsa,
+        qty: item.qty,
+        catatan: catatanFinal,
+      })
+
+      jumlahKloter += 1
+      totalQty += item.qty
+    }
+
+    for (let i = 0; i < kloterQueue.length; i += CHUNK_SIZE) {
+      const chunk = kloterQueue.slice(i, i + CHUNK_SIZE)
+      const kloterValues = chunk.map((k) => [
+        k.idBarang,
+        k.namaKloter,
+        k.tanggalKedaluwarsa,
+        k.qty,
+        0,
+      ])
+      await conn.query(
+        `INSERT INTO kloter_stok
+           (id_barang, nama_kloter, tanggal_kedaluwarsa, stok_gudang, stok_display)
+         VALUES ?`,
+        [kloterValues]
+      )
+
+      const pairPlaceholders = chunk.map(() => '(?, ?)').join(', ')
+      const pairParams = []
+      for (const k of chunk) {
+        pairParams.push(k.idBarang, k.namaKloter)
+      }
+      const [insertedKloter] = await conn.query(
+        `SELECT id_kloter, id_barang, nama_kloter
+         FROM kloter_stok
+         WHERE (id_barang, nama_kloter) IN (${pairPlaceholders})`,
+        pairParams
+      )
+      const kloterIdMap = new Map()
+      for (const row of insertedKloter) {
+        kloterIdMap.set(`${row.id_barang}||${row.nama_kloter}`, Number(row.id_kloter))
+      }
+
+      const logMasukValues = chunk.map((k) => [
+        kloterIdMap.get(`${k.idBarang}||${k.namaKloter}`),
+        k.qty,
+        tanggalMasuk,
+        null,
+        k.catatan,
+        idUser,
+        idImport,
+      ])
+      await conn.query(
+        `INSERT INTO log_barang_masuk
+           (id_kloter, jumlah, tanggal_masuk, lokasi_rak, catatan, id_user, id_import)
+         VALUES ?`,
+        [logMasukValues]
       )
     }
 

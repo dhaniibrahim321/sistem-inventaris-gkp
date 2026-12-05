@@ -43,7 +43,16 @@ function formatDuplicateImportMessage(existing) {
   return `File ini sudah pernah di-import sebagai ${jenisLabel} (${existing.nama_file}) oleh ${existing.nama_user} pada ${tanggal}.`
 }
 
-async function importBatch({ namaFile, hashFile, tanggalMasuk, items, idUser, userNama }) {
+async function importBatch({
+  namaFile,
+  hashFile,
+  tanggalMasuk,
+  sumberMasuk = null,
+  catatanImport = null,
+  items,
+  idUser,
+  userNama,
+}) {
   return withTransaction(async (conn) => {
     const existingImport = await findImportByHash(hashFile, conn, { forUpdate: true })
     if (existingImport) {
@@ -252,15 +261,19 @@ async function importBatch({ namaFile, hashFile, tanggalMasuk, items, idUser, us
         kloterIdMap.set(`${row.id_barang}||${row.nama_kloter}`, Number(row.id_kloter))
       }
 
-      const logMasukValues = chunk.map((k) => [
-        kloterIdMap.get(`${k.idBarang}||${k.namaKloter}`),
-        k.qty,
-        tanggalMasuk,
-        null,
-        k.catatan,
-        idUser,
-        idImport,
-      ])
+      const catatanBatchPrefix = [sumberMasuk, catatanImport].filter(Boolean).join(' — ')
+      const logMasukValues = chunk.map((k) => {
+        const catatanFinal = [catatanBatchPrefix, k.catatan].filter(Boolean).join(' | ') || null
+        return [
+          kloterIdMap.get(`${k.idBarang}||${k.namaKloter}`),
+          k.qty,
+          tanggalMasuk,
+          null,
+          catatanFinal ? catatanFinal.slice(0, 1000) : null,
+          idUser,
+          idImport,
+        ]
+      })
       await conn.query(
         `INSERT INTO log_barang_masuk
            (id_kloter, jumlah, tanggal_masuk, lokasi_rak, catatan, id_user, id_import)
@@ -276,8 +289,9 @@ async function importBatch({ namaFile, hashFile, tanggalMasuk, items, idUser, us
       [items.length, jumlahBarangBaru, jumlahKloter, totalQty, idImport]
     )
 
+    const infoSumber = [sumberMasuk, catatanImport].filter(Boolean).join(' — ')
     const keteranganImport =
-      `Import Excel "${namaFile}": ${items.length} baris diproses ` +
+      `Import Excel "${namaFile}"${infoSumber ? ` [${infoSumber}]` : ''}: ${items.length} baris diproses ` +
       `(${jumlahBarangBaru} barang baru, ${jumlahKloter} kloter dibuat, ` +
       `${jumlahStokNol} stok 0, total +${totalQty} pcs).`
 

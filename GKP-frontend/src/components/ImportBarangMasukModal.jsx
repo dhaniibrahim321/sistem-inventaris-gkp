@@ -26,10 +26,12 @@ import {
   cekHashImportBarangMasuk,
   importBarangMasukExcel,
 } from '../services/barangMasukService'
-import { formatTanggal, geserHariISO, todayISOString } from '../utils/dateHelpers'
+import { formatTanggal, todayISOString } from '../utils/dateHelpers'
 
 const PAGE_SIZE = 50
 const MAX_IMPORT_ROWS = 25000
+const SUMBER_MASUK_OPTIONS = ['PO Supplier', 'Retur dari Cabang', 'Lainnya']
+const CABANG_OPTIONS = ['GKP Grendeng', 'GKP Kembaran', 'GKP Purbalingga', 'GKP Kroya']
 
 function formatUkuranFile(bytes) {
   if (!bytes) return '0 B'
@@ -94,7 +96,6 @@ export default function ImportBarangMasukModal({
 }) {
   const fileInputRef = useRef(null)
   const today = todayISOString()
-  const yesterday = geserHariISO(today, -1)
 
   const [dragging, setDragging] = useState(false)
   const [parsing, setParsing] = useState(false)
@@ -115,6 +116,9 @@ export default function ImportBarangMasukModal({
   })
   const [bonusMode, setBonusMode] = useState('catatan')
   const [tanggalMasuk, setTanggalMasuk] = useState(today)
+  const [sumberMasuk, setSumberMasuk] = useState('PO Supplier')
+  const [cabangRetur, setCabangRetur] = useState(CABANG_OPTIONS[0])
+  const [catatanImport, setCatatanImport] = useState('')
 
   const [checkingHash, setCheckingHash] = useState(false)
   const [duplicateInfo, setDuplicateInfo] = useState(null)
@@ -156,6 +160,9 @@ export default function ImportBarangMasukModal({
     })
     setBonusMode('catatan')
     setTanggalMasuk(todayISOString())
+    setSumberMasuk('PO Supplier')
+    setCabangRetur(CABANG_OPTIONS[0])
+    setCatatanImport('')
     setCheckingHash(false)
     setDuplicateInfo(null)
     setFilterTab('semua')
@@ -299,10 +306,16 @@ export default function ImportBarangMasukModal({
     setSubmitError('')
 
     try {
+      const sumberFinal =
+        sumberMasuk === 'Retur dari Cabang'
+          ? `Retur dari Cabang (${cabangRetur})`
+          : sumberMasuk
       const payload = {
         nama_file: fileMeta.name,
         hash_file: fileMeta.hashFile,
         tanggal_masuk: tanggalMasuk,
+        sumber_masuk: sumberFinal,
+        catatan_import: catatanImport.trim() || undefined,
         items: validRows.map((row) => ({
           row_number: row.rowNumber,
           sku: row.sku,
@@ -567,44 +580,11 @@ export default function ImportBarangMasukModal({
               )}
 
               <div className="rounded-lg border border-slate-200 p-4 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   <div>
-                    <h4 className="text-sm font-semibold text-slate-800">
-                      Tanggal Masuk
-                    </h4>
-                    <p className="text-xs text-slate-500">
-                      Tanggal kedatangan barang yang akan dicatat pada setiap kloter baru.
-                    </p>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => setTanggalMasuk(today)}
-                        className={`rounded-md px-2 py-1 text-xs font-medium transition-colors ${
-                          tanggalMasuk === today
-                            ? 'bg-[#5B528D] text-white'
-                            : 'border border-slate-200 bg-slate-50 text-slate-600 hover:bg-[#EDEAFF] hover:text-[#5B528D]'
-                        }`}
-                      >
-                        Hari Ini
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setTanggalMasuk(yesterday)}
-                        className={`rounded-md px-2 py-1 text-xs font-medium transition-colors ${
-                          tanggalMasuk === yesterday
-                            ? 'bg-[#5B528D] text-white'
-                            : 'border border-slate-200 bg-slate-50 text-slate-600 hover:bg-[#EDEAFF] hover:text-[#5B528D]'
-                        }`}
-                      >
-                        Kemarin
-                      </button>
-                    </div>
                     <label
                       htmlFor="import-tanggal-masuk"
-                      className="sr-only"
+                      className="block text-xs font-semibold text-slate-700 mb-1"
                     >
                       Tanggal Masuk
                     </label>
@@ -614,10 +594,92 @@ export default function ImportBarangMasukModal({
                       max={today}
                       value={tanggalMasuk}
                       onChange={(e) => setTanggalMasuk(e.target.value)}
-                      className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 focus:border-[#8A7CD9] focus:outline-none focus:ring-2 focus:ring-[#8A7CD9]/25"
+                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-medium text-slate-800 focus:border-[#8A7CD9] focus:outline-none focus:ring-2 focus:ring-[#8A7CD9]/25"
                     />
                   </div>
+
+                  <div>
+                    <label
+                      htmlFor="import-sumber-masuk"
+                      className="block text-xs font-semibold text-slate-700 mb-1"
+                    >
+                      Sumber Barang Masuk
+                    </label>
+                    <select
+                      id="import-sumber-masuk"
+                      value={sumberMasuk}
+                      onChange={(e) => setSumberMasuk(e.target.value)}
+                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-medium text-slate-800 focus:border-[#8A7CD9] focus:outline-none focus:ring-2 focus:ring-[#8A7CD9]/25"
+                    >
+                      {SUMBER_MASUK_OPTIONS.map((opsi) => (
+                        <option key={opsi} value={opsi}>
+                          {opsi}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {sumberMasuk === 'Retur dari Cabang' ? (
+                    <div>
+                      <label
+                        htmlFor="import-cabang-retur"
+                        className="block text-xs font-semibold text-slate-700 mb-1"
+                      >
+                        Asal Cabang
+                      </label>
+                      <select
+                        id="import-cabang-retur"
+                        value={cabangRetur}
+                        onChange={(e) => setCabangRetur(e.target.value)}
+                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-medium text-slate-800 focus:border-[#8A7CD9] focus:outline-none focus:ring-2 focus:ring-[#8A7CD9]/25"
+                      >
+                        {CABANG_OPTIONS.map((cab) => (
+                          <option key={cab} value={cab}>
+                            {cab}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  ) : (
+                    <div>
+                      <label
+                        htmlFor="import-catatan-faktur"
+                        className="block text-xs font-semibold text-slate-700 mb-1"
+                      >
+                        No. Faktur / Catatan (Opsional)
+                      </label>
+                      <input
+                        id="import-catatan-faktur"
+                        type="text"
+                        value={catatanImport}
+                        onChange={(e) => setCatatanImport(e.target.value)}
+                        placeholder="Contoh: PO-2026-1205 / Distributor Wardah"
+                        maxLength={300}
+                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-800 focus:border-[#8A7CD9] focus:outline-none focus:ring-2 focus:ring-[#8A7CD9]/25"
+                      />
+                    </div>
+                  )}
                 </div>
+
+                {sumberMasuk === 'Retur dari Cabang' && (
+                  <div>
+                    <label
+                      htmlFor="import-catatan-retur-cabang"
+                      className="block text-xs font-semibold text-slate-700 mb-1"
+                    >
+                      No. Faktur / Catatan (Opsional)
+                    </label>
+                    <input
+                      id="import-catatan-retur-cabang"
+                      type="text"
+                      value={catatanImport}
+                      onChange={(e) => setCatatanImport(e.target.value)}
+                      placeholder="Contoh: Retur stok berlebih atau surat jalan retur cabang"
+                      maxLength={300}
+                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-800 focus:border-[#8A7CD9] focus:outline-none focus:ring-2 focus:ring-[#8A7CD9]/25"
+                    />
+                  </div>
+                )}
 
                 {tanggalTidakValid && (
                   <p className="text-xs text-rose-600">

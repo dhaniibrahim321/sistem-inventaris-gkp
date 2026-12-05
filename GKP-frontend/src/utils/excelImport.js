@@ -212,15 +212,15 @@ const MONTH_MAP = {
 }
 
 export function unduhTemplateImportExcel() {
-  const headers = ['SKU', 'Nama Produk', 'Brand', 'Varian', 'Stok', 'Kedaluwarsa']
+  const headers = ['SKU', 'Nama Produk', 'Varian', 'Brand', 'Stok', 'Tanggal Kedaluwarsa']
   const worksheet = XLSX.utils.aoa_to_sheet([headers])
   worksheet['!cols'] = [
     { wch: 20 },
     { wch: 36 },
-    { wch: 18 },
     { wch: 20 },
+    { wch: 18 },
     { wch: 10 },
-    { wch: 16 },
+    { wch: 20 },
   ]
   const workbook = XLSX.utils.book_new()
   XLSX.utils.book_append_sheet(workbook, worksheet, 'Import Barang Masuk')
@@ -623,6 +623,14 @@ export function parseTanggalExcel(cell) {
   if (m) {
     const month = Number(m[1])
     const year = Number(m[2])
+    const iso = buatIsoTanggal(year, month, hariTerakhirBulan(year, month))
+    return iso ? { valid: true, iso, rawText } : { valid: false, iso: null, rawText }
+  }
+
+  m = rawText.match(/^(\d{1,2})[-/.](\d{2})$/)
+  if (m) {
+    const month = Number(m[1])
+    const year = 2000 + Number(m[2])
     const iso = buatIsoTanggal(year, month, hariTerakhirBulan(year, month))
     return iso ? { valid: true, iso, rawText } : { valid: false, iso: null, rawText }
   }

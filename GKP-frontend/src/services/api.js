@@ -1,19 +1,57 @@
-const API_URL = 'http://localhost:5000/api';
+import { clearAuthSession } from './apiClient'
 
-// Mengambil data barang dari backend
-export async function getBarang() {
-  const response = await fetch(`${API_URL}/barang`);
-  const result = await response.json();
+const API_URL =
+  import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api'
 
-  if (!response.ok || !result.success) {
-    throw new Error(result.message || 'Gagal mengambil data barang.');
+async function request(endpoint, method = 'GET', data = null) {
+  const token = localStorage.getItem('token') || localStorage.getItem('sigkp_token')
+
+  const response = await fetch(`${API_URL}${endpoint}`, {
+    method,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token && {
+        Authorization: `Bearer ${token}`,
+      }),
+    },
+    ...(data && {
+      body: JSON.stringify(data),
+    }),
+  })
+
+  let result = {}
+  try {
+    result = await response.json()
+  } catch {
+    result = {}
   }
+
+  if (response.status === 401) {
+    const message = result.message || 'Sesi login telah berakhir. Silakan login kembali.'
+    clearAuthSession()
+    sessionStorage.setItem('auth_notice', message)
+    if (window.location.pathname !== '/') {
+      window.location.href = '/'
+    }
+    throw new Error(message)
+  }
+
+  if (!response.ok || !(result.success || result.status === 'success')) {
+    throw new Error(result.message || 'Terjadi kesalahan API.')
+  }
+
+  return result
+}
+
+export async function getBarang() {
+  const result = await request('/barang')
 
   return result.data.map((item) => ({
     id: Number(item.id_barang),
     sku: item.sku,
     nama: item.nama_barang,
-    kategori: item.kategori,
+    varian: item.varian || '',
+    brand: item.brand || '',
     gambar: item.foto_url || '',
     stokGudang: Number(item.stok_gudang || 0),
     stokDisplay: Number(item.stok_display || 0),
@@ -29,82 +67,23 @@ export async function getBarang() {
       lokasiRak: k.lokasiRak || '',
       catatan: k.catatan || '',
     })),
-  }));
+  }))
 }
 
-// Mengambil riwayat aktivitas
-export async function getRiwayat() {
-  const response = await fetch(`${API_URL}/riwayat`);
-  const result = await response.json();
-
-  if (!response.ok || !result.success) {
-    throw new Error(result.message || 'Gagal mengambil riwayat.');
-  }
-
-  return result.data.map((item) => {
-    const waktuAktivitas = new Date(item.tanggal);
-
-    return {
-      id: item.id,
-      tanggal: item.tanggal.slice(0, 10),
-      waktu: waktuAktivitas.toLocaleTimeString('id-ID', {
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: false,
-      }),
-      jenis: item.jenis,
-      sku: item.sku || '-',
-      nama: item.nama_barang || '-',
-      keterangan: item.keterangan || '',
-      oleh: item.oleh || 'Admin',
-      tanggalTransaksi: item.tanggal.slice(0, 10),
-      dibuatPada: waktuAktivitas.getTime(),
-    };
-  });
-}
-
-// Menambahkan barang
 export async function tambahBarang(data) {
-  return request('/barang', 'POST', data);
+  return request('/barang', 'POST', data)
 }
 
-// Mengedit barang
 export async function editBarang(id, data) {
-  return request(`/barang/${id}`, 'PUT', data);
+  return request(`/barang/${id}`, 'PUT', data)
 }
 
-// Menghapus barang
 export async function hapusBarang(id) {
-  return request(`/barang/${id}`, 'DELETE');
+  return request(`/barang/${id}`, 'DELETE')
 }
 
-// Fungsi umum untuk request API
-async function request(endpoint, method, data = null) {
-  const response = await fetch(`${API_URL}${endpoint}`, {
-    method,
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    ...(data && {
-      body: JSON.stringify(data),
-    }),
-  });
+export async function getRiwayat() {
+  const result = await request('/riwayat')
 
-  const result = await response.json();
-
-  if (!response.ok || !result.success) {
-    throw new Error(result.message || 'Terjadi kesalahan API.');
-  }
-
-  return result;
-}
-
-// Mencatat pemindahan stok gudang ke display melalui backend.
-export async function simpanPergerakan(data) {
-  return request('/pergerakan', 'POST', data);
-}
-
-// Mencatat barang masuk dan membuat kloter baru di database.
-export async function simpanBarangMasuk(data) {
-  return request('/barang-masuk', 'POST', data);
+  return result.data
 }

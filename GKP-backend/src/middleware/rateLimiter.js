@@ -1,19 +1,17 @@
 const rateLimit = require('express-rate-limit')
 
-// 1. Limiter API Umum: Melindungi server dari spam DDoS atau bot scraping (300 req / 15 menit)
 const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 300,
   standardHeaders: true,
   legacyHeaders: false,
   message: {
-    success: false,
+    status: 'error',
     message: 'Terlalu banyak permintaan dari perangkat Anda. Silakan coba lagi setelah 15 menit.',
+    data: null,
   },
 })
 
-// 2. Limiter Khusus LOGIN: Mencegah brute-force password oleh orang iseng / hacker
-// Maksimal 5 kali percobaan GAGAL per 15 menit per IP. Jika login berhasil, counter di-reset.
 const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 5,
@@ -21,9 +19,66 @@ const loginLimiter = rateLimit({
   legacyHeaders: false,
   skipSuccessfulRequests: true,
   message: {
-    success: false,
+    status: 'error',
     message: 'Terlalu banyak percobaan login yang gagal. Akun dikunci sementara selama 15 menit demi keamanan.',
+    data: null,
   },
 })
 
-module.exports = { apiLimiter, loginLimiter }
+const registerLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    status: 'error',
+    message: 'Terlalu banyak percobaan pendaftaran dari perangkat Anda. Silakan coba lagi setelah 1 jam.',
+    data: null,
+  },
+})
+
+const resetPasswordLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    status: 'error',
+    message: 'Terlalu banyak pengajuan reset kata sandi dari perangkat Anda. Silakan coba lagi setelah 1 jam.',
+    data: null,
+  },
+})
+
+const changePasswordLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  skipSuccessfulRequests: true,
+  message: {
+    status: 'error',
+    message: 'Terlalu banyak percobaan ubah kata sandi yang gagal. Silakan coba lagi setelah 15 menit.',
+    data: null,
+  },
+})
+
+const importLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    status: 'error',
+    message: 'Terlalu banyak proses import dalam waktu singkat. Silakan tunggu 15 menit sebelum mengulang.',
+    data: null,
+  },
+})
+
+module.exports = {
+  apiLimiter,
+  loginLimiter,
+  registerLimiter,
+  resetPasswordLimiter,
+  changePasswordLimiter,
+  importLimiter,
+}

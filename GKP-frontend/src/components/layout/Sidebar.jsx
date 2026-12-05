@@ -1,10 +1,15 @@
-import { NavLink, useNavigate } from 'react-router-dom'
+import { useState } from 'react'
+import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import {
   LayoutDashboard,
   Package,
   PackagePlus,
   ArrowLeftRight,
   BarChart3,
+  Warehouse,
+  Store,
+  CalendarClock,
+  ChevronDown,
   ClipboardCheck,
   History,
   LogOut,
@@ -13,21 +18,46 @@ import {
 } from 'lucide-react'
 
 import logoGKP from '../../assets/logo_GKP.png'
+import { clearAuthSession, formatRoleLabel, getStoredUser } from '../../services/userService'
 
 const menuItems = [
   { label: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
   { label: 'Kelola Data Barang', path: '/barang', icon: Package },
   { label: 'Pencatatan Barang', path: '/barang-masuk', icon: PackagePlus },
   { label: 'Pergerakan Barang', path: '/pergerakan', icon: ArrowLeftRight },
-  { label: 'Stok Barang', path: '/stok', icon: BarChart3 },
+  {
+    label: 'Stok Barang',
+    path: '/stok',
+    icon: BarChart3,
+    children: [
+      { label: 'Stok Gudang', path: '/stok/gudang', icon: Warehouse },
+      { label: 'Stok Display', path: '/stok/display', icon: Store },
+      { label: 'Kedaluwarsa', path: '/stok/kedaluwarsa', icon: CalendarClock },
+    ],
+  },
   { label: 'Stok Opname', path: '/stock-opname', icon: ClipboardCheck },
   { label: 'Riwayat Aktivitas', path: '/riwayat', icon: History },
 ]
 
 export default function Sidebar({ isOpen = false, onClose }) {
   const navigate = useNavigate()
+  const location = useLocation()
+  const user = getStoredUser()
+
+  const isStokRoute =
+    location.pathname === '/stok' || location.pathname.startsWith('/stok/')
+  const [manualStokMenu, setManualStokMenu] = useState({
+    path: location.pathname,
+    open: isStokRoute,
+  })
+
+  const stokMenuOpen =
+    manualStokMenu.path === location.pathname
+      ? manualStokMenu.open
+      : isStokRoute || manualStokMenu.open
 
   const handleLogout = () => {
+    clearAuthSession()
     navigate('/')
   }
 
@@ -72,41 +102,136 @@ export default function Sidebar({ isOpen = false, onClose }) {
         </div>
 
         <nav aria-label="Menu navigasi utama" className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
-          {menuItems.map((item) => (
-            <NavLink
-              key={item.path}
-              to={item.path}
-              onClick={onClose}
-              className={({ isActive }) =>
-                `flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors duration-200 ${
-                  isActive
-                    ? 'bg-[#8A7CD9] text-white'
-                    : 'text-slate-800 hover:bg-black/10'
-                }`
-              }
-            >
-              <item.icon size={20} />
-              <span>{item.label}</span>
-            </NavLink>
-          ))}
+          {menuItems.map((item) => {
+            if (!item.children) {
+              return (
+                <NavLink
+                  key={item.path}
+                  to={item.path}
+                  onClick={onClose}
+                  className={({ isActive }) =>
+                    `flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors duration-200 ${
+                      isActive
+                        ? 'bg-[#8A7CD9] text-white'
+                        : 'text-slate-800 hover:bg-black/10'
+                    }`
+                  }
+                >
+                  <item.icon size={20} />
+                  <span>{item.label}</span>
+                </NavLink>
+              )
+            }
+
+            const isExactParent = location.pathname === item.path
+            const isChildActive = item.children.some(
+              (sub) => location.pathname === sub.path
+            )
+
+            return (
+              <div key={item.path}>
+                <div
+                  className={`flex items-center rounded-lg transition-colors duration-200 ${
+                    isExactParent
+                      ? 'bg-[#8A7CD9] text-white'
+                      : isChildActive
+                        ? 'bg-black/10 text-slate-900 font-semibold'
+                        : 'text-slate-800 hover:bg-black/10'
+                  }`}
+                >
+                  <NavLink
+                    to={item.path}
+                    end
+                    onClick={() => {
+                      setManualStokMenu({ path: item.path, open: true })
+                      onClose?.()
+                    }}
+                    className="flex-1 flex items-center gap-3 px-3 py-2.5 text-sm font-medium min-w-0"
+                  >
+                    <item.icon size={20} className="shrink-0" />
+                    <span className="truncate">{item.label}</span>
+                  </NavLink>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setManualStokMenu({
+                        path: location.pathname,
+                        open: !stokMenuOpen,
+                      })
+                    }
+                    aria-expanded={stokMenuOpen}
+                    aria-controls="submenu-stok"
+                    aria-label={
+                      stokMenuOpen
+                        ? 'Tutup submenu Stok Barang'
+                        : 'Buka submenu Stok Barang'
+                    }
+                    className={`mr-1.5 p-1.5 rounded-md transition-colors ${
+                      isExactParent
+                        ? 'text-white/90 hover:bg-white/20'
+                        : 'text-slate-700 hover:bg-black/10'
+                    }`}
+                  >
+                    <ChevronDown
+                      size={16}
+                      className={`transition-transform duration-200 ${
+                        stokMenuOpen ? 'rotate-180' : ''
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                {stokMenuOpen && (
+                  <div
+                    id="submenu-stok"
+                    className="mt-1 ml-4 pl-3 border-l border-black/15 space-y-1"
+                  >
+                    {item.children.map((sub) => (
+                      <NavLink
+                        key={sub.path}
+                        to={sub.path}
+                        onClick={onClose}
+                        className={({ isActive }) =>
+                          `flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium transition-colors duration-200 ${
+                            isActive
+                              ? 'bg-[#8A7CD9] text-white shadow-sm'
+                              : 'text-slate-800/90 hover:bg-black/10 hover:text-slate-900'
+                          }`
+                        }
+                      >
+                        <sub.icon size={16} className="shrink-0" />
+                        <span className="truncate">{sub.label}</span>
+                      </NavLink>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )
+          })}
         </nav>
 
         <div className="border-t border-black/10 px-4 py-4">
           <div className="flex items-center gap-3 mb-3">
-            <div className="w-9 h-9 rounded-full bg-white/40 flex items-center justify-center">
+            <div className="w-9 h-9 rounded-full bg-white/40 flex items-center justify-center shrink-0">
               <User size={18} className="text-slate-800" />
             </div>
-            <div>
-              <p className="text-sm font-medium text-slate-900">User</p>
-              <p className="text-xs text-slate-700">Role User</p>
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-slate-900 truncate">
+                {user?.nama || 'Admin'}
+              </p>
+              <p className="text-xs text-slate-700 truncate">
+                {formatRoleLabel(user?.role)}
+              </p>
             </div>
           </div>
           <button
+            type="button"
             onClick={handleLogout}
-            className="flex items-center gap-2 w-full px-3 py-2 rounded-lg text-sm text-slate-800 hover:bg-black/10 transition-colors duration-200"
+            className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-sm font-medium text-slate-800 hover:bg-red-500/20 hover:text-red-900 transition-colors duration-200"
           >
             <LogOut size={18} />
-            <span>Logout</span>
+            <span>Keluar</span>
           </button>
         </div>
       </aside>

@@ -30,7 +30,16 @@ const jenisLabelMap = Object.fromEntries(
 )
 
 function escapeHtml(value) {
-  return String(value ?? '')
+  const str = String(value ?? '')
+  const trimmed = str.trim()
+  const safe =
+    typeof value !== 'number' &&
+    trimmed !== '-' &&
+    /^[=+\-@\t\r]/.test(str) &&
+    !/^[+-]?\d+(\.\d+)?$/.test(trimmed)
+      ? `'${str}`
+      : str
+  return safe
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')

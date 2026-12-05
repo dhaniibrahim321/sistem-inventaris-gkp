@@ -5,6 +5,7 @@ import {
   Package,
   PackagePlus,
   ArrowLeftRight,
+  Truck,
   BarChart3,
   Warehouse,
   Store,
@@ -24,7 +25,15 @@ const menuItems = [
   { label: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
   { label: 'Kelola Data Barang', path: '/barang', icon: Package },
   { label: 'Pencatatan Barang', path: '/barang-masuk', icon: PackagePlus },
-  { label: 'Pergerakan Barang', path: '/pergerakan', icon: ArrowLeftRight },
+  {
+    label: 'Pergerakan Barang',
+    path: '/pergerakan',
+    icon: ArrowLeftRight,
+    children: [
+      { label: 'Gudang ke Display', path: '/pergerakan', icon: ArrowLeftRight, end: true },
+      { label: 'Transfer Cabang', path: '/pergerakan/transfer-cabang', icon: Truck },
+    ],
+  },
   {
     label: 'Stok Barang',
     path: '/stok',
@@ -44,17 +53,23 @@ export default function Sidebar({ isOpen = false, onClose }) {
   const location = useLocation()
   const user = getStoredUser()
 
-  const isStokRoute =
-    location.pathname === '/stok' || location.pathname.startsWith('/stok/')
-  const [manualStokMenu, setManualStokMenu] = useState({
-    path: location.pathname,
-    open: isStokRoute,
-  })
+  const [manualMenus, setManualMenus] = useState({})
 
-  const stokMenuOpen =
-    manualStokMenu.path === location.pathname
-      ? manualStokMenu.open
-      : isStokRoute || manualStokMenu.open
+  function isSubmenuOpen(item) {
+    const isRouteMatch =
+      location.pathname === item.path ||
+      location.pathname.startsWith(`${item.path}/`)
+    const entry = manualMenus[item.path]
+    if (!entry) return isRouteMatch
+    return entry.path === location.pathname ? entry.open : isRouteMatch || entry.open
+  }
+
+  function toggleSubmenu(itemPath, nextOpen) {
+    setManualMenus((prev) => ({
+      ...prev,
+      [itemPath]: { path: location.pathname, open: nextOpen },
+    }))
+  }
 
   const handleLogout = () => {
     clearAuthSession()
@@ -123,10 +138,12 @@ export default function Sidebar({ isOpen = false, onClose }) {
               )
             }
 
-            const isExactParent = location.pathname === item.path
             const isChildActive = item.children.some(
               (sub) => location.pathname === sub.path
             )
+            const isExactParent = !isChildActive && location.pathname === item.path
+            const menuOpen = isSubmenuOpen(item)
+            const submenuId = `submenu-${item.path.replace(/[^a-z0-9]/gi, '')}`
 
             return (
               <div key={item.path}>
@@ -143,7 +160,10 @@ export default function Sidebar({ isOpen = false, onClose }) {
                     to={item.path}
                     end
                     onClick={() => {
-                      setManualStokMenu({ path: item.path, open: true })
+                      setManualMenus((prev) => ({
+                        ...prev,
+                        [item.path]: { path: item.path, open: true },
+                      }))
                       onClose?.()
                     }}
                     className="flex-1 flex items-center gap-3 px-3 py-2.5 text-sm font-medium min-w-0"
@@ -154,18 +174,13 @@ export default function Sidebar({ isOpen = false, onClose }) {
 
                   <button
                     type="button"
-                    onClick={() =>
-                      setManualStokMenu({
-                        path: location.pathname,
-                        open: !stokMenuOpen,
-                      })
-                    }
-                    aria-expanded={stokMenuOpen}
-                    aria-controls="submenu-stok"
+                    onClick={() => toggleSubmenu(item.path, !menuOpen)}
+                    aria-expanded={menuOpen}
+                    aria-controls={submenuId}
                     aria-label={
-                      stokMenuOpen
-                        ? 'Tutup submenu Stok Barang'
-                        : 'Buka submenu Stok Barang'
+                      menuOpen
+                        ? `Tutup submenu ${item.label}`
+                        : `Buka submenu ${item.label}`
                     }
                     className={`mr-1.5 p-1.5 rounded-md transition-colors ${
                       isExactParent
@@ -176,21 +191,22 @@ export default function Sidebar({ isOpen = false, onClose }) {
                     <ChevronDown
                       size={16}
                       className={`transition-transform duration-200 ${
-                        stokMenuOpen ? 'rotate-180' : ''
+                        menuOpen ? 'rotate-180' : ''
                       }`}
                     />
                   </button>
                 </div>
 
-                {stokMenuOpen && (
+                {menuOpen && (
                   <div
-                    id="submenu-stok"
+                    id={submenuId}
                     className="mt-1 ml-4 pl-3 border-l border-black/15 space-y-1"
                   >
                     {item.children.map((sub) => (
                       <NavLink
                         key={sub.path}
                         to={sub.path}
+                        end={Boolean(sub.end)}
                         onClick={onClose}
                         className={({ isActive }) =>
                           `flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium transition-colors duration-200 ${

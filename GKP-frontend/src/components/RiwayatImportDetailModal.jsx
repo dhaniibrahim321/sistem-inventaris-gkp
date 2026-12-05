@@ -15,7 +15,16 @@ import { formatTanggal } from '../utils/dateHelpers'
 const PAGE_SIZE = 50
 
 function escapeHtml(value) {
-  return String(value ?? '')
+  const str = String(value ?? '')
+  const trimmed = str.trim()
+  const safe =
+    typeof value !== 'number' &&
+    trimmed !== '-' &&
+    /^[=+\-@\t\r]/.test(str) &&
+    !/^[+-]?\d+(\.\d+)?$/.test(trimmed)
+      ? `'${str}`
+      : str
+  return safe
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
@@ -78,6 +87,8 @@ export default function RiwayatImportDetailModal({ importId, onClose }) {
   const items = detail?.items || []
   const meta = detail?.meta || { page: 1, limit: PAGE_SIZE, total_items: 0, total_pages: 1 }
   const isPenjualan = info?.jenis === 'penjualan'
+  const isTransfer = info?.jenis === 'transfer_cabang'
+  const isPengurangan = isPenjualan || isTransfer
   const badgeMeta = JENIS_META[info?.jenis] || { label: 'Import Excel', variant: 'default' }
   const startRow = meta.total_items === 0 ? 0 : (meta.page - 1) * meta.limit + 1
   const endRow = Math.min(meta.page * meta.limit, meta.total_items)
@@ -100,7 +111,9 @@ export default function RiwayatImportDetailModal({ importId, onClose }) {
 
       const headers = isPenjualan
         ? ['No', 'No. Order', 'SKU', 'Nama Barang', 'Varian', 'Brand', 'Kloter', 'Qty', 'Tgl Penjualan']
-        : ['No', 'SKU', 'Nama Barang', 'Varian', 'Brand', 'Kloter', 'Qty', 'Tgl Masuk', 'Kedaluwarsa', 'Catatan']
+        : isTransfer
+          ? ['No', 'SKU', 'Nama Barang', 'Varian', 'Brand', 'Kloter', 'Qty', 'Dari Gudang', 'Dari Display', 'Catatan']
+          : ['No', 'SKU', 'Nama Barang', 'Varian', 'Brand', 'Kloter', 'Qty', 'Tanggal', 'Kedaluwarsa', 'Catatan']
 
       const dataRows = rows.map((row, idx) =>
         isPenjualan
@@ -115,18 +128,31 @@ export default function RiwayatImportDetailModal({ importId, onClose }) {
               row.jumlah ?? 0,
               formatTanggal(row.tanggal_penjualan),
             ]
-          : [
-              idx + 1,
-              row.sku || '-',
-              row.nama_barang || '-',
-              row.varian || '-',
-              row.brand || '-',
-              row.nama_kloter || '-',
-              row.jumlah ?? 0,
-              formatTanggal(row.tanggal_masuk),
-              row.tanggal_kedaluwarsa ? formatTanggal(row.tanggal_kedaluwarsa) : 'Belum diisi',
-              row.catatan || '-',
-            ]
+          : isTransfer
+            ? [
+                idx + 1,
+                row.sku || '-',
+                row.nama_barang || '-',
+                row.varian || '-',
+                row.brand || '-',
+                row.nama_kloter || '-',
+                row.jumlah ?? 0,
+                row.dari_gudang ?? 0,
+                row.dari_display ?? 0,
+                row.catatan || '-',
+              ]
+            : [
+                idx + 1,
+                row.sku || '-',
+                row.nama_barang || '-',
+                row.varian || '-',
+                row.brand || '-',
+                row.nama_kloter || '-',
+                row.jumlah ?? 0,
+                formatTanggal(row.tanggal_masuk || row.tanggal_pindah),
+                row.tanggal_kedaluwarsa ? formatTanggal(row.tanggal_kedaluwarsa) : 'Belum diisi',
+                row.catatan || '-',
+              ]
       )
 
       const tableHtml = `
@@ -212,7 +238,7 @@ export default function RiwayatImportDetailModal({ importId, onClose }) {
                   {info.jumlah_baris.toLocaleString('id-ID')} baris •{' '}
                   {info.jumlah_kloter.toLocaleString('id-ID')} kloter • Total{' '}
                   <strong>
-                    {isPenjualan ? '-' : '+'}
+                    {isPengurangan ? '-' : '+'}
                     {info.total_qty.toLocaleString('id-ID')} pcs
                   </strong>
                 </p>
@@ -340,10 +366,10 @@ export default function RiwayatImportDetailModal({ importId, onClose }) {
                     </td>
                     <td
                       className={`px-4 py-2.5 text-right font-semibold tabular-nums whitespace-nowrap ${
-                        isPenjualan ? 'text-rose-600' : 'text-emerald-700'
+                        isPengurangan ? 'text-rose-600' : 'text-emerald-700'
                       }`}
                     >
-                      {isPenjualan ? '-' : '+'}
+                      {isPengurangan ? '-' : '+'}
                       {Number(row.jumlah || 0).toLocaleString('id-ID')}
                     </td>
                     {isPenjualan ? (

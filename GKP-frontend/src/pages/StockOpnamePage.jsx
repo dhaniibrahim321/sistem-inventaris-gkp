@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { CheckCircle2, ClipboardCheck, Info, Download, Search, X } from 'lucide-react'
 import { Button, Input, Card, Badge, Table } from '../components/common'
 import * as opnameService from '../services/opnameService'
-import { setStokDisplayHasilOpname } from '../services/barangService'
+import { setStokKloter } from '../services/barangService'
 import { buatEntriRiwayat, tambahRiwayat } from '../services/riwayatService'
 import { todayISOString } from '../utils/dateHelpers'
 import { getKloterList } from '../utils/kloterHelpers'
@@ -30,6 +30,21 @@ function getStatus(selisih) {
   if (selisih === 0) return 'sesuai'
   if (selisih < 0) return 'kurang'
   return 'lebih'
+}
+
+function hitungStokBaruOpname(gudangLama, displayLama, selisih) {
+  if (selisih < 0) {
+    const kekurangan = Math.abs(selisih)
+    const potongDisplay = Math.min(displayLama, kekurangan)
+    const displayBaru = displayLama - potongDisplay
+    const sisaKekurangan = kekurangan - potongDisplay
+    const gudangBaru = Math.max(0, gudangLama - sisaKekurangan)
+    return { stokGudang: gudangBaru, stokDisplay: displayBaru }
+  }
+  if (selisih > 0) {
+    return { stokGudang: gudangLama, stokDisplay: displayLama + selisih }
+  }
+  return { stokGudang: gudangLama, stokDisplay: displayLama }
 }
 
 const statusBadge = {
@@ -161,7 +176,7 @@ export default function StockOpnamePage({ barang = [], setBarang, setRiwayat }) 
       const totalStok = gudang + display
       const satuan = item.satuan || 'pcs'
       const fisik = valid ? angka : null
-      const selisih = valid ? fisik - display : null
+      const selisih = valid ? fisik - totalStok : null
       const alasan = inputKey ? String(alasanOpname[inputKey] ?? '').trim() : ''
       const detail = inputKey ? String(keteranganOpname[inputKey] ?? '').trim() : ''
       const catatan = [alasan, detail].filter(Boolean).join(' — ')
@@ -236,7 +251,8 @@ export default function StockOpnamePage({ barang = [], setBarang, setRiwayat }) 
       setBarang((prev) => {
         let next = prev
         rowsDiisi.forEach((row) => {
-          next = setStokDisplayHasilOpname(next, row.id, row.kloter.id, row.fisik)
+          const hasil = hitungStokBaruOpname(row.gudang, row.display, row.selisih)
+          next = setStokKloter(next, row.id, row.kloter.id, hasil)
         })
         return next
       })
@@ -259,7 +275,7 @@ export default function StockOpnamePage({ barang = [], setBarang, setRiwayat }) 
               tanggalTransaksi: tanggal,
               kloter: row.kloter.nomor,
               keterangan:
-                `Kloter ${row.kloter.nomor}: stok display sistem ${row.display} → stok fisik ${row.fisik}. ` +
+                `Kloter ${row.kloter.nomor}: total stok sistem ${row.totalStok} → stok fisik ${row.fisik}. ` +
                 `Selisih opname: ${tandaSelisih} ${satuan} (${row.status}). ` +
                 `Tanggal opname: ${tanggal}.` +
                 (row.catatan ? ` Keterangan: ${row.catatan}` : ''),
@@ -614,8 +630,8 @@ export default function StockOpnamePage({ barang = [], setBarang, setRiwayat }) 
         <div>
           <h1 className="text-2xl font-bold text-gray-800">Stok Opname</h1>
           <p className="text-sm text-slate-500 mt-0.5">
-            Hitung stok fisik di display dan bandingkan dengan stok display
-            sistem, per kloter.
+            Hitung total stok fisik (gudang + display) dan bandingkan dengan
+            total stok sistem, per kloter.
           </p>
         </div>
         <Button
@@ -641,7 +657,7 @@ export default function StockOpnamePage({ barang = [], setBarang, setRiwayat }) 
           <p>
             Hasil opname untuk {successSummary.total} kloter berhasil disimpan
             &mdash; {successSummary.sesuai} sesuai, {successSummary.kurang}{' '}
-            kurang, {successSummary.lebih} lebih. Stok display sistem telah
+            kurang, {successSummary.lebih} lebih. Total stok sistem telah
             disesuaikan dengan hasil hitung fisik.
           </p>
         </div>
@@ -669,8 +685,8 @@ export default function StockOpnamePage({ barang = [], setBarang, setRiwayat }) 
 
                 <p className="flex items-start gap-2 text-xs text-slate-500 max-w-md pb-2">
                   <Info size={14} className="mt-0.5 shrink-0" />
-                  Stok gudang tampil sebagai acuan dan selalu terbaru. Selisih
-                  dihitung dari stok fisik dikurangi stok display.
+                  Total stok sistem adalah gabungan stok gudang dan stok display.
+                  Selisih dihitung dari stok fisik dikurangi total stok sistem.
                 </p>
               </div>
             </Card>

@@ -77,7 +77,7 @@ async function getAll() {
         ) AS nama,
         o.selisih AS jumlah,
         CONCAT(
-          k.nama_kloter, ': stok display sistem ', o.stok_sistem_display, ' -> stok fisik ', o.stok_fisik_display,
+          k.nama_kloter, ': total stok sistem ', o.stok_sistem_display, ' -> stok fisik ', o.stok_fisik_display,
           '. Selisih opname: ', IF(o.selisih > 0, '+', ''), o.selisih, ' pcs (', o.status, '). ',
           'Tanggal opname: ', DATE_FORMAT(o.tanggal_opname, '%Y-%m-%d'), '.',
           IF(o.catatan IS NULL OR o.catatan = '', '', CONCAT(' Keterangan: ', o.catatan))

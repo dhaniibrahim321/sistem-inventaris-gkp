@@ -446,7 +446,9 @@ export default function StokModals({
                 htmlFor="tujuan-penarikan"
                 className="block text-sm font-medium text-slate-700 mb-1"
               >
-                Tujuan Penarikan (Semua)
+                {tarikRows.length > 1
+                  ? 'Tujuan Penarikan (Default Semua)'
+                  : 'Tujuan Penarikan'}
               </label>
               <select
                 id="tujuan-penarikan"
@@ -463,7 +465,7 @@ export default function StokModals({
             </div>
 
             <div className="max-h-56 overflow-y-auto divide-y divide-slate-100 rounded-lg border border-slate-200">
-              {tarikRows.map((row) => {
+              {tarikRows.slice(0, 50).map((row) => {
                 const keyId = String(row.kloterId)
                 const tujuanItem = alasanTarikPerItem[keyId] ?? alasanTarik
                 return (
@@ -486,21 +488,28 @@ export default function StokModals({
                         </span>
                       </p>
                     </div>
-                    <select
-                      aria-label={`Tujuan penarikan ${row.nama} ${row.namaKloter}`}
-                      value={tujuanItem}
-                      onChange={(e) => onChangeAlasanTarikItem?.(keyId, e.target.value)}
-                      className="shrink-0 rounded-md border border-slate-300 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#8A7CD9]"
-                    >
-                      {ALASAN_TARIK.map((opsi) => (
-                        <option key={opsi} value={opsi}>
-                          {opsi}
-                        </option>
-                      ))}
-                    </select>
+                    {tarikRows.length > 1 && (
+                      <select
+                        aria-label={`Tujuan penarikan ${row.nama} ${row.namaKloter}`}
+                        value={tujuanItem}
+                        onChange={(e) => onChangeAlasanTarikItem?.(keyId, e.target.value)}
+                        className="shrink-0 rounded-md border border-slate-300 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#8A7CD9]"
+                      >
+                        {ALASAN_TARIK.map((opsi) => (
+                          <option key={opsi} value={opsi}>
+                            {opsi}
+                          </option>
+                        ))}
+                      </select>
+                    )}
                   </div>
                 )
               })}
+              {tarikRows.length > 50 && (
+                <div className="px-3 py-2 text-center text-xs text-slate-500 bg-slate-50">
+                  +{tarikRows.length - 50} kloter lainnya mengikuti tujuan default di atas
+                </div>
+              )}
             </div>
 
             <Textarea

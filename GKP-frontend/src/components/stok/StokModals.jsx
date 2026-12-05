@@ -121,6 +121,8 @@ export default function StokModals({
   tutupTarikModal,
   alasanTarik,
   setAlasanTarik,
+  alasanTarikPerItem = {},
+  onChangeAlasanTarikItem,
   catatanTarik,
   setCatatanTarik,
   errorTarik,
@@ -439,44 +441,12 @@ export default function StokModals({
               </div>
             </div>
 
-            <div className="max-h-44 overflow-y-auto divide-y divide-slate-100 rounded-lg border border-slate-200">
-              {tarikRows.slice(0, 8).map((row) => (
-                <div
-                  key={row.kloterId}
-                  className="flex items-center justify-between gap-3 px-3 py-2 text-xs"
-                >
-                  <div className="min-w-0">
-                    <p className="font-medium text-slate-800 truncate">
-                      {row.nama}
-                      {row.varian ? ` (${row.varian})` : ''}
-                    </p>
-                    <p className="text-slate-500">
-                      {row.namaKloter} • Exp. {formatTanggal(row.tanggalKadaluarsa)}
-                    </p>
-                  </div>
-                  <div className="shrink-0 text-right tabular-nums text-slate-600">
-                    <span className="font-semibold text-slate-800">
-                      {row.stokGudang + row.stokDisplay} pcs
-                    </span>
-                    <p className="text-[11px] text-slate-400">
-                      G:{row.stokGudang} / D:{row.stokDisplay}
-                    </p>
-                  </div>
-                </div>
-              ))}
-              {tarikRows.length > 8 && (
-                <div className="px-3 py-2 text-center text-xs text-slate-500 bg-slate-50">
-                  +{tarikRows.length - 8} kloter lainnya
-                </div>
-              )}
-            </div>
-
             <div>
               <label
                 htmlFor="tujuan-penarikan"
                 className="block text-sm font-medium text-slate-700 mb-1"
               >
-                Tujuan Penarikan
+                Tujuan Penarikan (Semua)
               </label>
               <select
                 id="tujuan-penarikan"
@@ -490,6 +460,47 @@ export default function StokModals({
                   </option>
                 ))}
               </select>
+            </div>
+
+            <div className="max-h-56 overflow-y-auto divide-y divide-slate-100 rounded-lg border border-slate-200">
+              {tarikRows.map((row) => {
+                const keyId = String(row.kloterId)
+                const tujuanItem = alasanTarikPerItem[keyId] ?? alasanTarik
+                return (
+                  <div
+                    key={row.kloterId}
+                    className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="font-medium text-slate-800 truncate">
+                        {row.nama}
+                        {row.varian ? ` (${row.varian})` : ''}
+                      </p>
+                      <p className="text-slate-500">
+                        {row.namaKloter} • Exp. {formatTanggal(row.tanggalKadaluarsa)} •{' '}
+                        <span className="font-semibold text-slate-700 tabular-nums">
+                          {row.stokGudang + row.stokDisplay} pcs
+                        </span>{' '}
+                        <span className="text-slate-400 tabular-nums">
+                          (G:{row.stokGudang}/D:{row.stokDisplay})
+                        </span>
+                      </p>
+                    </div>
+                    <select
+                      aria-label={`Tujuan penarikan ${row.nama} ${row.namaKloter}`}
+                      value={tujuanItem}
+                      onChange={(e) => onChangeAlasanTarikItem?.(keyId, e.target.value)}
+                      className="shrink-0 rounded-md border border-slate-300 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#8A7CD9]"
+                    >
+                      {ALASAN_TARIK.map((opsi) => (
+                        <option key={opsi} value={opsi}>
+                          {opsi}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )
+              })}
             </div>
 
             <Textarea

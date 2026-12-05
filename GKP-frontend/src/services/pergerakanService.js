@@ -5,6 +5,11 @@ export async function simpanPergerakan(data) {
   return response.data
 }
 
+export async function simpanPergerakanBatch(data) {
+  const response = await apiClient.post('/pergerakan/batch', data)
+  return response.data
+}
+
 export async function getKloterByBarang(idBarang, params = {}) {
   const response = await apiClient.get(`/kloter/${idBarang}`, { params })
   return response.data

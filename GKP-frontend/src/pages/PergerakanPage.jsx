@@ -14,8 +14,11 @@ import {
   Plus,
   Minus,
   Trash2,
+  FileSpreadsheet,
 } from 'lucide-react'
 
+import { Button } from '../components/common'
+import ImportPergerakanModal from '../components/ImportPergerakanModal'
 import { transferKloterGudangKeDisplay } from '../services/barangService'
 import { getRiwayat } from '../services/api'
 import { getKloterList, kloterDefault } from '../utils/kloterHelpers'
@@ -55,6 +58,7 @@ export default function PergerakanPage({
   const [catatan, setCatatan] = useState('')
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
+  const [modalImportOpen, setModalImportOpen] = useState(false)
 
   const handledLocationIdRef = useRef(null)
 
@@ -392,14 +396,26 @@ export default function PergerakanPage({
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-gray-800">
-          Pergerakan Barang
-        </h1>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-gray-800">
+            Pergerakan Barang
+          </h1>
 
-        <p className="mt-1 text-sm text-gray-500">
-          Pindahkan satu atau beberapa barang sekaligus dari gudang ke rak display.
-        </p>
+          <p className="mt-1 text-sm text-gray-500">
+            Pindahkan satu atau beberapa barang sekaligus dari gudang ke rak display.
+          </p>
+        </div>
+
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => setModalImportOpen(true)}
+          className="border-[#8A7CD9] text-[#5B528D] hover:bg-[#8A7CD9]/10"
+        >
+          <FileSpreadsheet size={16} className="mr-1.5" />
+          Import Excel
+        </Button>
       </div>
 
       {error && (
@@ -792,6 +808,23 @@ export default function PergerakanPage({
           </div>
         </div>
       </div>
+      <ImportPergerakanModal
+        isOpen={modalImportOpen}
+        onClose={() => setModalImportOpen(false)}
+        onSuccess={async (resData) => {
+          setSuccess(
+            `Import Excel "${resData.nama_file}" berhasil: ${resData.jumlah_sku} SKU (${resData.jumlah_kloter} kloter FIFO), total +${Number(resData.total_qty || 0).toLocaleString('id-ID')} pcs dipindahkan ke display.`
+          )
+          await muatDataBarang()
+          if (typeof setRiwayat === 'function') {
+            try {
+              const dataRiwayat = await getRiwayat()
+              if (Array.isArray(dataRiwayat)) setRiwayat(dataRiwayat)
+            } catch {
+            }
+          }
+        }}
+      />
     </div>
   )
 }

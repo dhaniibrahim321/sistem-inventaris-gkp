@@ -10,6 +10,16 @@ export async function simpanPergerakanBatch(data) {
   return response.data
 }
 
+export async function cekImportPergerakan(data) {
+  const response = await apiClient.post('/pergerakan/import/check', data, { timeout: 60000 })
+  return response.data
+}
+
+export async function importPergerakanExcel(data) {
+  const response = await apiClient.post('/pergerakan/import', data, { timeout: 180000 })
+  return response.data
+}
+
 export async function getKloterByBarang(idBarang, params = {}) {
   const response = await apiClient.get(`/kloter/${idBarang}`, { params })
   return response.data

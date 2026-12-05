@@ -1,6 +1,6 @@
 
 import { useState, useEffect } from 'react';
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Navigate, Routes, Route } from 'react-router-dom';
 
 import MainLayout from './components/layout/MainLayout';
 import ProtectedRoute from './components/ProtectedRoute';
@@ -142,6 +142,16 @@ async function refreshData() {
             <Route path="/pengaturan" element={<SettingsPage />} />
           </Route>
         </Route>
+
+        <Route
+          path="*"
+          element={
+            <Navigate
+              to={localStorage.getItem('token') ? '/dashboard' : '/'}
+              replace
+            />
+          }
+        />
       </Routes>
     </BrowserRouter>
   );

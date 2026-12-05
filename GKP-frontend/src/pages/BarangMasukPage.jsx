@@ -12,7 +12,6 @@ import {
   Layers,
   Loader2,
   Pencil,
-  AlertTriangle,
   FileSpreadsheet,
   ChevronLeft,
   ChevronRight,
@@ -33,25 +32,12 @@ import {
   getStokView,
   nomorKloterBerikutnya,
 } from '../utils/kloterHelpers'
-import {
-  NAMA_BULAN_PANJANG,
-  akhirBulanISO,
-  formatTanggal,
-  geserHariISO,
-  tambahBulanAkhirISO,
-  todayISOString,
-} from '../utils/dateHelpers'
+import { formatTanggal, todayISOString } from '../utils/dateHelpers'
 import { simpanBarangMasuk } from '../services/barangMasukService'
 import * as stokService from '../services/stokService'
 
 const LIST_PAGE_SIZE = 30
 const KOREKSI_MAX_OPTIONS = 100
-const ED_PRESETS = [
-  { label: '+6 Bln', bulan: 6 },
-  { label: '+1 Thn', bulan: 12 },
-  { label: '+2 Thn', bulan: 24 },
-  { label: '+3 Thn', bulan: 36 },
-]
 
 const inputClass =
   'w-full rounded-lg border bg-white py-2.5 text-sm outline-none transition ' +
@@ -196,15 +182,6 @@ export default function BarangMasukPage({
   }, [koreksiBarangFiltered, koreksiBarangId, barangAktif])
 
   const todayIso = todayISOString()
-  const yesterdayIso = geserHariISO(todayIso, -1)
-  const tahunSekarang = new Date().getFullYear()
-  const pilihanTahunEd = useMemo(
-    () => Array.from({ length: 7 }, (_, i) => tahunSekarang + i),
-    [tahunSekarang]
-  )
-  const edParts = tanggalKadaluarsa ? tanggalKadaluarsa.split('-') : []
-  const edTahunAktif = edParts[0] || ''
-  const edBulanAktif = edParts[1] ? String(Number(edParts[1])) : ''
 
   useEffect(() => {
     if (selectedId === null) return
@@ -256,10 +233,10 @@ export default function BarangMasukPage({
       modeKloter === 'baru' &&
       tanggalKadaluarsa &&
       tanggalMasuk &&
-      tanggalKadaluarsa < tanggalMasuk
+      tanggalKadaluarsa <= tanggalMasuk
     ) {
       errs.tanggalKadaluarsa =
-        'Tanggal kedaluwarsa tidak boleh lebih awal dari tanggal masuk.'
+        'Tanggal kedaluwarsa harus setelah tanggal masuk.'
     }
 
     return errs
@@ -297,8 +274,9 @@ export default function BarangMasukPage({
         id_barang: selectedItem.id,
         jumlah: jumlahMasuk,
         tanggal_masuk: tanggalMasuk,
-        tanggal_kedaluwarsa: expDate,
-        ...(isKloterAda ? { id_kloter: Number(idKloterTerpilih) } : {}),
+        ...(isKloterAda
+          ? { id_kloter: Number(idKloterTerpilih) }
+          : { tanggal_kedaluwarsa: expDate }),
         catatan: catatan.trim() || undefined,
       }
       const res = await simpanBarangMasuk(payload)
@@ -948,77 +926,12 @@ export default function BarangMasukPage({
                     </div>
 
                     <div>
-                      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                        <label
-                          htmlFor="tanggal-kedaluwarsa"
-                          className="block text-sm font-medium text-gray-700"
-                        >
-                          Tanggal Kedaluwarsa {modeKloter === 'ada' ? '(Mengikuti Kloter)' : ''}
-                        </label>
-                        {modeKloter !== 'ada' && (
-                          <div className="flex flex-wrap items-center gap-1">
-                            {ED_PRESETS.map((preset) => {
-                              const targetIso = tambahBulanAkhirISO(todayIso, preset.bulan)
-                              const aktif = tanggalKadaluarsa === targetIso
-                              return (
-                                <button
-                                  key={preset.label}
-                                  type="button"
-                                  onClick={() => setTanggalKadaluarsa(targetIso)}
-                                  className={`rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors ${
-                                    aktif
-                                      ? 'bg-[#5B528D] text-white'
-                                      : 'border border-slate-200 bg-slate-50 text-slate-600 hover:bg-[#EDEAFF] hover:text-[#5B528D]'
-                                  }`}
-                                >
-                                  {preset.label}
-                                </button>
-                              )
-                            })}
-                          </div>
-                        )}
-                      </div>
-
-                      {modeKloter !== 'ada' && (
-                        <div className="mb-2 grid grid-cols-2 gap-2">
-                          <select
-                            aria-label="Pilih bulan kedaluwarsa"
-                            value={edBulanAktif}
-                            onChange={(e) => {
-                              const bln = e.target.value
-                              if (!bln) return
-                              const thn = edTahunAktif || String(tahunSekarang + 1)
-                              setTanggalKadaluarsa(akhirBulanISO(thn, bln))
-                            }}
-                            className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs text-slate-700 focus:border-[#8A7CD9] focus:outline-none focus:ring-2 focus:ring-[#8A7CD9]/20"
-                          >
-                            <option value="">Pilih Bulan (Cepat)</option>
-                            {NAMA_BULAN_PANJANG.map((nama, idx) => (
-                              <option key={nama} value={String(idx + 1)}>
-                                {String(idx + 1).padStart(2, '0')} - {nama}
-                              </option>
-                            ))}
-                          </select>
-                          <select
-                            aria-label="Pilih tahun kedaluwarsa"
-                            value={edTahunAktif}
-                            onChange={(e) => {
-                              const thn = e.target.value
-                              if (!thn) return
-                              const bln = edBulanAktif || '12'
-                              setTanggalKadaluarsa(akhirBulanISO(thn, bln))
-                            }}
-                            className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs text-slate-700 focus:border-[#8A7CD9] focus:outline-none focus:ring-2 focus:ring-[#8A7CD9]/20"
-                          >
-                            <option value="">Pilih Tahun</option>
-                            {pilihanTahunEd.map((thn) => (
-                              <option key={thn} value={String(thn)}>
-                                {thn}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                      )}
+                      <label
+                        htmlFor="tanggal-kedaluwarsa"
+                        className="mb-2 block text-sm font-medium text-gray-700"
+                      >
+                        Tanggal Kedaluwarsa {modeKloter === 'ada' ? '(Mengikuti Kloter)' : ''}
+                      </label>
 
                       <div className="relative">
                         <CalendarDays
@@ -1041,47 +954,16 @@ export default function BarangMasukPage({
                           } ${modeKloter === 'ada' ? 'bg-slate-100 text-slate-500 cursor-not-allowed' : ''}`}
                         />
                       </div>
-                      {tanggalKadaluarsa && (
-                        <p className="mt-1 text-xs text-slate-500">
-                          Terpilih: <strong className="text-slate-700">{formatTanggal(tanggalKadaluarsa)}</strong>
-                        </p>
-                      )}
                       <FieldError>{errors.tanggalKadaluarsa}</FieldError>
                     </div>
 
                     <div>
-                      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                        <label
-                          htmlFor="tanggal-masuk"
-                          className="block text-sm font-medium text-gray-700"
-                        >
-                          Tanggal Masuk Barang
-                        </label>
-                        <div className="flex items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => setTanggalMasuk(todayIso)}
-                            className={`rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors ${
-                              tanggalMasuk === todayIso
-                                ? 'bg-[#5B528D] text-white'
-                                : 'border border-slate-200 bg-slate-50 text-slate-600 hover:bg-[#EDEAFF] hover:text-[#5B528D]'
-                            }`}
-                          >
-                            Hari Ini
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setTanggalMasuk(yesterdayIso)}
-                            className={`rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors ${
-                              tanggalMasuk === yesterdayIso
-                                ? 'bg-[#5B528D] text-white'
-                                : 'border border-slate-200 bg-slate-50 text-slate-600 hover:bg-[#EDEAFF] hover:text-[#5B528D]'
-                            }`}
-                          >
-                            Kemarin
-                          </button>
-                        </div>
-                      </div>
+                      <label
+                        htmlFor="tanggal-masuk"
+                        className="mb-2 block text-sm font-medium text-gray-700"
+                      >
+                        Tanggal Masuk Barang
+                      </label>
 
                       <div className="relative">
                         <CalendarDays
@@ -1102,11 +984,6 @@ export default function BarangMasukPage({
                           }`}
                         />
                       </div>
-                      {tanggalMasuk && (
-                        <p className="mt-1 text-xs text-slate-500">
-                          Terpilih: <strong className="text-slate-700">{formatTanggal(tanggalMasuk)}</strong>
-                        </p>
-                      )}
                       <FieldError>{errors.tanggalMasuk}</FieldError>
                     </div>
 

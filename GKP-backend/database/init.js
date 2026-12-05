@@ -130,13 +130,29 @@ async function main() {
     // Abaikan jika sudah NULL
   }
 
-  // Migrasi 7: Hapus constraint unique id_kloter di log_barang_masuk jika ada
-  try {
+  const [idxUqMasuk] = await conn.query(
+    `SELECT INDEX_NAME
+     FROM INFORMATION_SCHEMA.STATISTICS
+     WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'log_barang_masuk' AND INDEX_NAME = 'uq_masuk_kloter'`,
+    [dbName]
+  )
+  if (idxUqMasuk.length > 0) {
+    const [idxMasukKloter] = await conn.query(
+      `SELECT INDEX_NAME
+       FROM INFORMATION_SCHEMA.STATISTICS
+       WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'log_barang_masuk' AND INDEX_NAME = 'idx_masuk_kloter'`,
+      [dbName]
+    )
+    if (idxMasukKloter.length === 0) {
+      await conn.query(
+        `ALTER TABLE \`${dbName}\`.log_barang_masuk
+         ADD INDEX idx_masuk_kloter (id_kloter)`
+      )
+    }
     await conn.query(
       `ALTER TABLE \`${dbName}\`.log_barang_masuk
        DROP INDEX uq_masuk_kloter`
     )
-  } catch (e) {
   }
 
   try {

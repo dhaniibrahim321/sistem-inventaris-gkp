@@ -202,7 +202,94 @@ async function kurangiDisplay(idKloter, { jumlah, catatan, idUser }) {
   })
 }
 
-// Soft-delete kloter stok (set is_deleted = 1) + catat ke log_aktivitas.
+async function kurangiGudang(idKloter, { jumlah, catatan, idUser }) {
+  return withTransaction(async (conn) => {
+    const k = await kunciKloter(conn, idKloter)
+    if (jumlah > k.stok_gudang) {
+      throw new AppError(
+        `Jumlah melebihi stok gudang kloter ${k.nama_kloter} (${k.stok_gudang}).`,
+        400
+      )
+    }
+    const gudangBaru = k.stok_gudang - jumlah
+    await conn.query('UPDATE kloter_stok SET stok_gudang = ? WHERE id_kloter = ?', [gudangBaru, idKloter])
+    await simpanLog(conn, {
+      idKloter, jenis: 'pengurangan', catatan, idUser,
+      lama: k, baru: { stok_gudang: gudangBaru, stok_display: k.stok_display },
+    })
+    return { ...olahKloter(k), stok_gudang: gudangBaru }
+  })
+}
+
+async function tarikKloter(ids, { alasan, catatan, idUser }) {
+  const sortedIds = [...ids].sort((a, b) => a - b)
+  const catatanGabungan = [
+    `Tarik Barang Kedaluwarsa (${alasan})`,
+    catatan,
+  ]
+    .filter(Boolean)
+    .join(' — ')
+
+  const CHUNK_SIZE = 500
+
+  return withTransaction(async (conn) => {
+    let jumlahKloter = 0
+    let totalGudang = 0
+    let totalDisplay = 0
+
+    for (let i = 0; i < sortedIds.length; i += CHUNK_SIZE) {
+      const chunk = sortedIds.slice(i, i + CHUNK_SIZE)
+      const [rows] = await conn.query(
+        `SELECT id_kloter, stok_gudang, stok_display
+         FROM kloter_stok
+         WHERE id_kloter IN (?) AND is_deleted = 0
+         ORDER BY id_kloter ASC
+         FOR UPDATE`,
+        [chunk]
+      )
+
+      const aktif = rows.filter(
+        (k) => Number(k.stok_gudang || 0) + Number(k.stok_display || 0) > 0
+      )
+      if (aktif.length === 0) continue
+
+      const aktifIds = aktif.map((k) => k.id_kloter)
+      await conn.query(
+        'UPDATE kloter_stok SET stok_gudang = 0, stok_display = 0 WHERE id_kloter IN (?)',
+        [aktifIds]
+      )
+
+      const logValues = aktif.map((k) => {
+        const g = Number(k.stok_gudang || 0)
+        const d = Number(k.stok_display || 0)
+        jumlahKloter += 1
+        totalGudang += g
+        totalDisplay += d
+        return [k.id_kloter, 'pengurangan', g, d, 0, 0, catatanGabungan, idUser]
+      })
+
+      await conn.query(
+        `INSERT INTO log_stok
+         (id_kloter, jenis, stok_gudang_lama, stok_display_lama, stok_gudang_baru, stok_display_baru, catatan, id_user)
+         VALUES ?`,
+        [logValues]
+      )
+    }
+
+    if (jumlahKloter === 0) {
+      throw new AppError('Tidak ada stok tersisa pada kloter yang dipilih untuk ditarik.', 400)
+    }
+
+    return {
+      jumlah_kloter: jumlahKloter,
+      total_gudang: totalGudang,
+      total_display: totalDisplay,
+      total_pcs: totalGudang + totalDisplay,
+      alasan,
+    }
+  })
+}
+
 async function hapusKloter(idKloter, { oleh }) {
   return withTransaction(async (conn) => {
     const [rows] = await conn.query(
@@ -246,4 +333,4 @@ async function hapusKloter(idKloter, { oleh }) {
   })
 }
 
-module.exports = { daftar, detailBarang, sesuaikan, kurangiDisplay, hapusKloter }
+module.exports = { daftar, detailBarang, sesuaikan, kurangiDisplay, kurangiGudang, tarikKloter, hapusKloter }

@@ -1,4 +1,4 @@
-const { asyncHandler, requirePositiveInt, requireNonNegativeInt, optionalString, optionalDate } = require('../utils/helpers')
+const { asyncHandler, requirePositiveInt, requireNonNegativeInt, requireString, optionalString, optionalDate } = require('../utils/helpers')
 const AppError = require('../utils/AppError')
 const { optionalInt, envInt, parsePagination, likeTerm, paginationMeta } = require('../utils/query')
 const model = require('../models/stokModel')
@@ -60,6 +60,41 @@ const kurangiDisplay = asyncHandler(async (req, res) => {
   res.json({ success: true, message: 'Stok display berhasil dikurangi.', data })
 })
 
+const kurangiGudang = asyncHandler(async (req, res) => {
+  const id = requirePositiveInt(req.params.idKloter, 'id_kloter')
+  const jumlah = requirePositiveInt(req.body.jumlah, 'Jumlah yang dikurangi')
+  const data = await model.kurangiGudang(id, {
+    jumlah,
+    catatan: optionalString(req.body.catatan, 'Catatan', { max: 500 }),
+    idUser: req.user.id_user,
+  })
+  res.json({ success: true, message: 'Stok gudang berhasil dikurangi.', data })
+})
+
+const tarikKloter = asyncHandler(async (req, res) => {
+  const rawIds = req.body?.ids
+  if (!Array.isArray(rawIds) || rawIds.length === 0) {
+    throw new AppError('Pilih minimal satu kloter yang akan ditarik.', 400)
+  }
+  if (rawIds.length > 5000) {
+    throw new AppError('Maksimal 5000 kloter per sekali penarikan.', 400)
+  }
+  const ids = [...new Set(rawIds.map((v, i) => requirePositiveInt(v, `ids[${i}]`)))]
+  const alasan = requireString(req.body?.alasan, 'Alasan penarikan', { max: 100 })
+  const catatan = optionalString(req.body?.catatan, 'Catatan', { max: 500 })
+
+  const data = await model.tarikKloter(ids, {
+    alasan,
+    catatan,
+    idUser: req.user.id_user,
+  })
+  res.json({
+    success: true,
+    message: `${data.jumlah_kloter} kloter (total ${data.total_pcs} pcs) berhasil ditarik (${alasan}).`,
+    data,
+  })
+})
+
 const hapusKloter = asyncHandler(async (req, res) => {
   const id = requirePositiveInt(req.params.idKloter, 'id_kloter')
   const data = await model.hapusKloter(id, {
@@ -68,4 +103,4 @@ const hapusKloter = asyncHandler(async (req, res) => {
   res.json({ success: true, message: 'Kloter berhasil dihapus.', data })
 })
 
-module.exports = { daftar, detail, sesuaikan, kurangiDisplay, hapusKloter }
+module.exports = { daftar, detail, sesuaikan, kurangiDisplay, kurangiGudang, tarikKloter, hapusKloter }

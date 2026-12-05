@@ -42,10 +42,19 @@ export async function kurangiStokDisplay(idKloter, data) {
   return response.data
 }
 
-/**
- * Menghapus (soft-delete) suatu kloter stok dari sistem
- * @param {number|string} idKloter
- */
+export async function kurangiStokGudang(idKloter, data) {
+  const response = await apiClient.post(
+    `/stok/kloter/${idKloter}/kurangi-gudang`,
+    typeof data === 'number' ? { jumlah: data } : data
+  )
+  return response.data
+}
+
+export async function tarikKloter(data) {
+  const response = await apiClient.post('/stok/kloter/tarik', data)
+  return response.data
+}
+
 export async function hapusKloter(idKloter) {
   const response = await apiClient.delete(`/stok/kloter/${idKloter}`)
   return response.data

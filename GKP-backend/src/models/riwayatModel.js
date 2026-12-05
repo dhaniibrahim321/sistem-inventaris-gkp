@@ -102,7 +102,9 @@ async function getAll() {
         IF(
           ls.jenis = 'pengurangan',
           CONCAT(
-            'Stok ', k.nama_kloter, ' dikurangi. Display ', ls.stok_display_lama, ' -> ', ls.stok_display_baru, ' pcs.',
+            'Stok ', k.nama_kloter, ' dikurangi.',
+            IF(ls.stok_gudang_lama <> ls.stok_gudang_baru, CONCAT(' Gudang ', ls.stok_gudang_lama, ' -> ', ls.stok_gudang_baru, ' pcs.'), ''),
+            IF(ls.stok_display_lama <> ls.stok_display_baru, CONCAT(' Display ', ls.stok_display_lama, ' -> ', ls.stok_display_baru, ' pcs.'), ''),
             IF(ls.catatan IS NULL OR ls.catatan = '', '', CONCAT(' Catatan: ', ls.catatan))
           ),
           CONCAT(

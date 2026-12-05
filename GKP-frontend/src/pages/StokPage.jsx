@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import * as stokService from '../services/stokService'
-import { FileSpreadsheet, Pencil, Minus, Trash2 } from 'lucide-react'
+import { CheckCircle2, FileSpreadsheet, Minus, PackageMinus, Pencil, Trash2, X } from 'lucide-react'
 
 import { Badge, Button, Table } from '../components/common'
 import ImportPenjualanModal from '../components/ImportPenjualanModal'
@@ -87,19 +87,22 @@ export default function StokBarangPage({
     }
   }, [])
 
+  const syncRiwayat = useCallback(async () => {
+    if (typeof setRiwayat !== 'function') return
+    try {
+      const dataRiwayat = await getRiwayat()
+      if (Array.isArray(dataRiwayat)) {
+        setRiwayat(dataRiwayat)
+      }
+    } catch (err) {
+      console.warn('Gagal menyinkronkan riwayat:', err.message)
+    }
+  }, [setRiwayat])
+
   const handleImportPenjualanSuccess = useCallback(async () => {
     await muatDataStok()
-    if (typeof setRiwayat === 'function') {
-      try {
-        const dataRiwayat = await getRiwayat()
-        if (Array.isArray(dataRiwayat)) {
-          setRiwayat(dataRiwayat)
-        }
-      } catch (err) {
-        console.warn('Gagal menyinkronkan riwayat setelah import penjualan:', err.message)
-      }
-    }
-  }, [muatDataStok, setRiwayat])
+    await syncRiwayat()
+  }, [muatDataStok, syncRiwayat])
 
   useEffect(() => {
     muatDataStok({ withLoading: false })
@@ -160,7 +163,6 @@ export default function StokBarangPage({
   const [statusDisplayFilter, setStatusDisplayFilter] = useState('semua')
   const [presetEd, setPresetEd] = useState('semua')
 
-  // Modal: { type: 'edit' | 'kurangi' | 'hapus', itemId, kloterId }
   const [modal, setModal] = useState(null)
   const [stokGudang, setStokGudang] = useState('')
   const [stokDisplay, setStokDisplay] = useState('')
@@ -169,6 +171,12 @@ export default function StokBarangPage({
   const [alasanKurang, setAlasanKurang] = useState('')
   const [catatan, setCatatan] = useState('')
   const [error, setError] = useState('')
+  const [selectedTarikIds, setSelectedTarikIds] = useState([])
+  const [tarikModal, setTarikModal] = useState(null)
+  const [alasanTarik, setAlasanTarik] = useState('Retur ke Supplier')
+  const [catatanTarik, setCatatanTarik] = useState('')
+  const [errorTarik, setErrorTarik] = useState('')
+  const [pesanSukses, setPesanSukses] = useState('')
 
   /* =========================================
      DATA TABEL (RINGKASAN / GUDANG / DISPLAY)
@@ -329,6 +337,60 @@ export default function StokBarangPage({
     )
   }, [searchedKloterRows, presetEd])
 
+  const selectedTarikSet = useMemo(
+    () => new Set(selectedTarikIds.map(String)),
+    [selectedTarikIds]
+  )
+
+  const selectedTarikRows = useMemo(
+    () => kedaluwarsaRows.filter((row) => selectedTarikSet.has(String(row.kloterId))),
+    [kedaluwarsaRows, selectedTarikSet]
+  )
+
+  const kloterExpiredRows = useMemo(
+    () => searchedKloterRows.filter((row) => row.sisa !== null && row.sisa <= 0),
+    [searchedKloterRows]
+  )
+
+  const kloterMendesakRows = useMemo(
+    () => searchedKloterRows.filter((row) => row.sisa !== null && row.sisa <= 90),
+    [searchedKloterRows]
+  )
+
+  const maxPilihTarik = Math.min(kedaluwarsaRows.length, 5000)
+  const semuaTerpilih =
+    kedaluwarsaRows.length > 0 && selectedTarikRows.length >= maxPilihTarik
+  const totalGudangTerpilih = selectedTarikRows.reduce(
+    (sum, r) => sum + Number(r.stokGudang || 0),
+    0
+  )
+  const totalDisplayTerpilih = selectedTarikRows.reduce(
+    (sum, r) => sum + Number(r.stokDisplay || 0),
+    0
+  )
+  const totalPcsTerpilih = totalGudangTerpilih + totalDisplayTerpilih
+
+  function togglePilihKloter(kloterId) {
+    const key = String(kloterId)
+    setSelectedTarikIds((prev) => {
+      if (prev.includes(key)) {
+        return prev.filter((id) => id !== key)
+      }
+      if (prev.length >= 5000) return prev
+      return [...prev, key]
+    })
+  }
+
+  function togglePilihSemuaKedaluwarsa() {
+    if (semuaTerpilih) {
+      setSelectedTarikIds([])
+      return
+    }
+    setSelectedTarikIds(
+      kedaluwarsaRows.slice(0, 5000).map((row) => String(row.kloterId))
+    )
+  }
+
   /* =========================================
      MODAL
   ========================================== */
@@ -371,6 +433,15 @@ export default function StokBarangPage({
         awal =
           [...list]
             .filter((k) => k.stokDisplay > 0)
+            .sort((a, b) =>
+              String(a.tanggalKadaluarsa || '9999').localeCompare(
+                String(b.tanggalKadaluarsa || '9999')
+              )
+            )[0] ?? kloterDefault(list)
+      } else if (type === 'kurangi_gudang') {
+        awal =
+          [...list]
+            .filter((k) => k.stokGudang > 0)
             .sort((a, b) =>
               String(a.tanggalKadaluarsa || '9999').localeCompare(
                 String(b.tanggalKadaluarsa || '9999')
@@ -549,6 +620,138 @@ export default function StokBarangPage({
     }
 
     tutupModal()
+  }
+
+  async function simpanKurangiGudang() {
+    if (!modalItem || !modalKloter || submitting) return
+
+    const jumlah = Number(jumlahKurang)
+
+    if (!jumlahKurang || !Number.isInteger(jumlah) || jumlah <= 0) {
+      setError('Jumlah yang dikurangi harus bilangan bulat lebih dari 0.')
+      return
+    }
+
+    if (jumlah > modalKloter.stokGudang) {
+      setError(
+        `Jumlah melebihi stok gudang Kloter ${modalKloter.nomor} (${modalKloter.stokGudang}).`
+      )
+      return
+    }
+
+    const alasanTrim = alasanKurang.trim()
+    if (!alasanTrim) {
+      setError('Pilih alasan pengurangan stok gudang terlebih dahulu.')
+      return
+    }
+
+    const gudangBaru = modalKloter.stokGudang - jumlah
+    const catatanTrim = catatan.trim()
+    const catatanGabungan = [alasanTrim, catatanTrim].filter(Boolean).join(' — ')
+
+    setSubmitting(true)
+    try {
+      await stokService.kurangiStokGudang(modalKloter.id, {
+        jumlah,
+        catatan: catatanGabungan || undefined,
+      })
+      await muatDataStok()
+      await syncRiwayat()
+    } catch (apiErr) {
+      setError(
+        apiErr.response?.data?.message ||
+          apiErr.message ||
+          'Gagal mengurangi stok gudang.'
+      )
+      return
+    } finally {
+      setSubmitting(false)
+    }
+
+    if (typeof setBarang === 'function') {
+      setBarang((prev) =>
+        setStokKloter(prev, modalItem.id, modalKloter.id, {
+          stokGudang: gudangBaru,
+          stokDisplay: modalKloter.stokDisplay,
+        })
+      )
+    }
+
+    setPesanSukses(
+      `Stok gudang ${modalItem.nama} (Kloter ${modalKloter.nomor}) dikurangi ${jumlah} pcs (${alasanTrim}).`
+    )
+    tutupModal()
+  }
+
+  function bukaModalTarik(rows) {
+    if (!Array.isArray(rows) || rows.length === 0) return
+    setTarikModal({ rows })
+    setAlasanTarik('Retur ke Supplier')
+    setCatatanTarik('')
+    setErrorTarik('')
+  }
+
+  function tutupTarikModal() {
+    if (submitting) return
+    setTarikModal(null)
+    setErrorTarik('')
+  }
+
+  async function simpanTarik() {
+    const rows = tarikModal?.rows || []
+    if (rows.length === 0 || submitting) return
+
+    const alasanTrim = alasanTarik.trim()
+    if (!alasanTrim) {
+      setErrorTarik('Pilih tujuan penarikan terlebih dahulu.')
+      return
+    }
+
+    if (rows.length > 5000) {
+      setErrorTarik('Maksimal 5000 kloter per sekali penarikan.')
+      return
+    }
+
+    setSubmitting(true)
+    setErrorTarik('')
+    try {
+      const res = await stokService.tarikKloter({
+        ids: rows.map((r) => Number(r.kloterId)),
+        alasan: alasanTrim,
+        catatan: catatanTarik.trim() || undefined,
+      })
+      await muatDataStok()
+      await syncRiwayat()
+
+      if (typeof setBarang === 'function') {
+        setBarang((prev) =>
+          rows.reduce(
+            (acc, row) =>
+              setStokKloter(acc, row.itemId, row.kloterId, {
+                stokGudang: 0,
+                stokDisplay: 0,
+              }),
+            prev
+          )
+        )
+      }
+
+      const ditarikIds = new Set(rows.map((r) => String(r.kloterId)))
+      setSelectedTarikIds((prev) => prev.filter((id) => !ditarikIds.has(id)))
+      setTarikModal(null)
+      setPesanSukses(
+        res?.message ||
+          `${rows.length} kloter berhasil ditarik (${alasanTrim}).`
+      )
+    } catch (apiErr) {
+      setErrorTarik(
+        apiErr.response?.data?.message ||
+          apiErr.message ||
+          'Gagal menarik kloter kedaluwarsa.'
+      )
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   async function simpanHapus() {
@@ -733,6 +936,23 @@ export default function StokBarangPage({
 
               <button
                 type="button"
+                onClick={() => bukaModal('kurangi_gudang', row)}
+                disabled={tanpaKloter || row.view.gudang === 0}
+                title={
+                  tanpaKloter
+                    ? 'Belum ada kloter'
+                    : row.view.gudang === 0
+                      ? 'Stok gudang kosong'
+                      : 'Kurangi stok gudang (retur / rusak / tester)'
+                }
+                aria-label={`Kurangi stok gudang ${row.nama}`}
+                className={`${TOMBOL_AKSI_CLASS} border-rose-200 text-rose-600 hover:bg-rose-50`}
+              >
+                <Minus size={15} />
+              </button>
+
+              <button
+                type="button"
                 onClick={() => bukaModal('hapus', row)}
                 disabled={tanpaKloter}
                 title={tanpaKloter ? 'Belum ada kloter' : 'Hapus kloter'}
@@ -805,6 +1025,31 @@ export default function StokBarangPage({
     ]
   } else if (mode === STOK_MODES.KEDALUWARSA) {
     columns = [
+      {
+        key: 'pilih',
+        label: (
+          <input
+            type="checkbox"
+            checked={semuaTerpilih}
+            onChange={togglePilihSemuaKedaluwarsa}
+            disabled={kedaluwarsaRows.length === 0}
+            aria-label="Pilih semua kloter kedaluwarsa"
+            className="h-4 w-4 rounded border-slate-300 text-[#5B528D] focus:ring-[#8A7CD9] cursor-pointer"
+          />
+        ),
+        render: (_, row) => {
+          const checked = selectedTarikSet.has(String(row.kloterId))
+          return (
+            <input
+              type="checkbox"
+              checked={checked}
+              onChange={() => togglePilihKloter(row.kloterId)}
+              aria-label={`Pilih ${row.nama} ${row.namaKloter}`}
+              className="h-4 w-4 rounded border-slate-300 text-[#5B528D] focus:ring-[#8A7CD9] cursor-pointer"
+            />
+          )
+        },
+      },
       ...identitasColumns,
       {
         key: 'namaKloter',
@@ -838,6 +1083,16 @@ export default function StokBarangPage({
         label: 'Aksi',
         render: (_, row) => (
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => bukaModalTarik([row])}
+              title="Tarik stok kloter ini (retur / pemusnahan)"
+              aria-label={`Tarik ${row.nama} ${row.namaKloter}`}
+              className={`${TOMBOL_AKSI_CLASS} border-amber-200 text-amber-700 hover:bg-amber-50`}
+            >
+              <PackageMinus size={15} />
+            </button>
+
             <button
               type="button"
               onClick={() => bukaModalUntuk('edit', row.item.id, row.kloter)}
@@ -995,6 +1250,30 @@ export default function StokBarangPage({
             </Button>
           </div>
         )}
+
+        {mode === STOK_MODES.KEDALUWARSA && (
+          <div className="flex flex-wrap items-center gap-2.5">
+            {kloterMendesakRows.length > kloterExpiredRows.length && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => bukaModalTarik(kloterMendesakRows.slice(0, 5000))}
+              >
+                <PackageMinus size={16} className="mr-1.5" />
+                Tarik Semua ≤ 3 Bln ({kloterMendesakRows.length})
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="danger"
+              disabled={kloterExpiredRows.length === 0}
+              onClick={() => bukaModalTarik(kloterExpiredRows.slice(0, 5000))}
+            >
+              <PackageMinus size={16} className="mr-1.5" />
+              Tarik Semua Expired ({kloterExpiredRows.length})
+            </Button>
+          </div>
+        )}
       </header>
 
       {barangAktif.length === 0 && !loading ? (
@@ -1029,6 +1308,23 @@ export default function StokBarangPage({
             presetCounts={presetCounts}
           />
 
+          {pesanSukses && (
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+              <div className="flex items-center gap-2 min-w-0">
+                <CheckCircle2 size={16} className="shrink-0 text-emerald-600" />
+                <span className="truncate">{pesanSukses}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPesanSukses('')}
+                aria-label="Tutup pesan sukses"
+                className="rounded-md p-1 text-emerald-600 hover:bg-emerald-100"
+              >
+                <X size={15} />
+              </button>
+            </div>
+          )}
+
           {itemFokus && kloterFokus && (
             <BannerKloterFokus
               item={itemFokus}
@@ -1037,6 +1333,34 @@ export default function StokBarangPage({
               onHapus={() => bukaModalUntuk('hapus', itemFokus.id, kloterFokus)}
               onTutup={() => setDismissedFokusKey(location.key)}
             />
+          )}
+
+          {mode === STOK_MODES.KEDALUWARSA && selectedTarikRows.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
+              <div className="text-sm text-amber-950 tabular-nums">
+                <strong>{selectedTarikRows.length} kloter</strong> dipilih • Total{' '}
+                <strong>{totalPcsTerpilih} pcs</strong> (Gudang {totalGudangTerpilih}, Display {totalDisplayTerpilih})
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setSelectedTarikIds([])}
+                >
+                  Batal Pilihan
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="danger"
+                  onClick={() => bukaModalTarik(selectedTarikRows)}
+                >
+                  <PackageMinus size={15} className="mr-1.5" />
+                  Tarik Terpilih ({selectedTarikRows.length} Kloter)
+                </Button>
+              </div>
+            </div>
           )}
 
           <section aria-label={`Tabel ${viewMeta.title.toLowerCase()}`}>
@@ -1072,7 +1396,16 @@ export default function StokBarangPage({
         submitting={submitting}
         simpanEdit={simpanEdit}
         simpanKurangi={simpanKurangi}
+        simpanKurangiGudang={simpanKurangiGudang}
         simpanHapus={simpanHapus}
+        tarikModal={tarikModal}
+        tutupTarikModal={tutupTarikModal}
+        alasanTarik={alasanTarik}
+        setAlasanTarik={setAlasanTarik}
+        catatanTarik={catatanTarik}
+        setCatatanTarik={setCatatanTarik}
+        errorTarik={errorTarik}
+        simpanTarik={simpanTarik}
       />
 
       <ImportPenjualanModal

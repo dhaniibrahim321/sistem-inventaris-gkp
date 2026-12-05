@@ -72,25 +72,51 @@ const kurangiGudang = asyncHandler(async (req, res) => {
 })
 
 const tarikKloter = asyncHandler(async (req, res) => {
-  const rawIds = req.body?.ids
-  if (!Array.isArray(rawIds) || rawIds.length === 0) {
+  const rawItems = Array.isArray(req.body?.items) ? req.body.items : null
+  const rawIds = Array.isArray(req.body?.ids) ? req.body.ids : null
+
+  let items = []
+  if (rawItems && rawItems.length > 0) {
+    if (rawItems.length > 5000) {
+      throw new AppError('Maksimal 5000 kloter per sekali penarikan.', 400)
+    }
+    const defaultAlasan = req.body?.alasan
+      ? requireString(req.body.alasan, 'Alasan penarikan', { max: 100 })
+      : null
+    const seen = new Set()
+    rawItems.forEach((it, i) => {
+      const idKloter = requirePositiveInt(it?.id_kloter, `items[${i}].id_kloter`)
+      if (seen.has(idKloter)) return
+      seen.add(idKloter)
+      const alasanItem = it?.alasan
+        ? requireString(it.alasan, `items[${i}].alasan`, { max: 100 })
+        : defaultAlasan
+      if (!alasanItem) {
+        throw new AppError(`Tujuan penarikan untuk items[${i}] wajib diisi.`, 400)
+      }
+      items.push({ id_kloter: idKloter, alasan: alasanItem })
+    })
+  } else if (rawIds && rawIds.length > 0) {
+    if (rawIds.length > 5000) {
+      throw new AppError('Maksimal 5000 kloter per sekali penarikan.', 400)
+    }
+    const alasan = requireString(req.body?.alasan, 'Alasan penarikan', { max: 100 })
+    const uniqueIds = [...new Set(rawIds.map((v, i) => requirePositiveInt(v, `ids[${i}]`)))]
+    items = uniqueIds.map((id_kloter) => ({ id_kloter, alasan }))
+  } else {
     throw new AppError('Pilih minimal satu kloter yang akan ditarik.', 400)
   }
-  if (rawIds.length > 5000) {
-    throw new AppError('Maksimal 5000 kloter per sekali penarikan.', 400)
-  }
-  const ids = [...new Set(rawIds.map((v, i) => requirePositiveInt(v, `ids[${i}]`)))]
-  const alasan = requireString(req.body?.alasan, 'Alasan penarikan', { max: 100 })
+
   const catatan = optionalString(req.body?.catatan, 'Catatan', { max: 500 })
 
-  const data = await model.tarikKloter(ids, {
-    alasan,
+  const data = await model.tarikKloter(items, {
     catatan,
     idUser: req.user.id_user,
+    oleh: req.user.nama || req.user.username || 'Admin',
   })
   res.json({
     success: true,
-    message: `${data.jumlah_kloter} kloter (total ${data.total_pcs} pcs) berhasil ditarik (${alasan}).`,
+    message: `${data.jumlah_kloter} kloter (total ${data.total_pcs} pcs) berhasil ditarik (${data.ringkasan_alasan}).`,
     data,
   })
 })

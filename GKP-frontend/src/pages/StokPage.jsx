@@ -174,6 +174,7 @@ export default function StokBarangPage({
   const [selectedTarikIds, setSelectedTarikIds] = useState([])
   const [tarikModal, setTarikModal] = useState(null)
   const [alasanTarik, setAlasanTarik] = useState('Retur ke Supplier')
+  const [alasanTarikPerItem, setAlasanTarikPerItem] = useState({})
   const [catatanTarik, setCatatanTarik] = useState('')
   const [errorTarik, setErrorTarik] = useState('')
   const [pesanSukses, setPesanSukses] = useState('')
@@ -687,6 +688,7 @@ export default function StokBarangPage({
     if (!Array.isArray(rows) || rows.length === 0) return
     setTarikModal({ rows })
     setAlasanTarik('Retur ke Supplier')
+    setAlasanTarikPerItem({})
     setCatatanTarik('')
     setErrorTarik('')
   }
@@ -715,8 +717,12 @@ export default function StokBarangPage({
     setSubmitting(true)
     setErrorTarik('')
     try {
+      const items = rows.map((r) => ({
+        id_kloter: Number(r.kloterId),
+        alasan: (alasanTarikPerItem[String(r.kloterId)] || alasanTrim).trim(),
+      }))
       const res = await stokService.tarikKloter({
-        ids: rows.map((r) => Number(r.kloterId)),
+        items,
         alasan: alasanTrim,
         catatan: catatanTarik.trim() || undefined,
       })
@@ -1402,6 +1408,10 @@ export default function StokBarangPage({
         tutupTarikModal={tutupTarikModal}
         alasanTarik={alasanTarik}
         setAlasanTarik={setAlasanTarik}
+        alasanTarikPerItem={alasanTarikPerItem}
+        onChangeAlasanTarikItem={(id, val) =>
+          setAlasanTarikPerItem((prev) => ({ ...prev, [id]: val }))
+        }
         catatanTarik={catatanTarik}
         setCatatanTarik={setCatatanTarik}
         errorTarik={errorTarik}

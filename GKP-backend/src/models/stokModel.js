@@ -221,14 +221,15 @@ async function kurangiGudang(idKloter, { jumlah, catatan, idUser }) {
   })
 }
 
-async function tarikKloter(ids, { alasan, catatan, idUser }) {
-  const sortedIds = [...ids].sort((a, b) => a - b)
-  const catatanGabungan = [
-    `Tarik Barang Kedaluwarsa (${alasan})`,
-    catatan,
-  ]
-    .filter(Boolean)
-    .join(' — ')
+async function tarikKloter(itemsOrIds, { alasan: defaultAlasan = 'Retur ke Supplier', catatan, idUser, oleh } = {}) {
+  const normalizedItems = (Array.isArray(itemsOrIds) ? itemsOrIds : []).map((entry) =>
+    typeof entry === 'object' && entry !== null
+      ? { id_kloter: Number(entry.id_kloter), alasan: String(entry.alasan || defaultAlasan).trim() }
+      : { id_kloter: Number(entry), alasan: String(defaultAlasan).trim() }
+  )
+
+  const alasanMap = new Map(normalizedItems.map((it) => [it.id_kloter, it.alasan]))
+  const sortedIds = [...alasanMap.keys()].sort((a, b) => a - b)
 
   const CHUNK_SIZE = 500
 
@@ -236,14 +237,17 @@ async function tarikKloter(ids, { alasan, catatan, idUser }) {
     let jumlahKloter = 0
     let totalGudang = 0
     let totalDisplay = 0
+    let firstItemInfo = null
+    const rekapAlasan = new Map()
 
     for (let i = 0; i < sortedIds.length; i += CHUNK_SIZE) {
       const chunk = sortedIds.slice(i, i + CHUNK_SIZE)
       const [rows] = await conn.query(
-        `SELECT id_kloter, stok_gudang, stok_display
-         FROM kloter_stok
-         WHERE id_kloter IN (?) AND is_deleted = 0
-         ORDER BY id_kloter ASC
+        `SELECT k.id_kloter, k.stok_gudang, k.stok_display, b.sku, b.nama_barang, b.varian
+         FROM kloter_stok k
+         JOIN barang b ON b.id_barang = k.id_barang
+         WHERE k.id_kloter IN (?) AND k.is_deleted = 0
+         ORDER BY k.id_kloter ASC
          FOR UPDATE`,
         [chunk]
       )
@@ -262,10 +266,33 @@ async function tarikKloter(ids, { alasan, catatan, idUser }) {
       const logValues = aktif.map((k) => {
         const g = Number(k.stok_gudang || 0)
         const d = Number(k.stok_display || 0)
+        const pcs = g + d
+        const alasanItem = alasanMap.get(k.id_kloter) || defaultAlasan
+        const catatanItem = [
+          `Tarik Barang Kedaluwarsa (${alasanItem})`,
+          catatan,
+        ]
+          .filter(Boolean)
+          .join(' — ')
+
         jumlahKloter += 1
         totalGudang += g
         totalDisplay += d
-        return [k.id_kloter, 'pengurangan', g, d, 0, 0, catatanGabungan, idUser]
+
+        if (!firstItemInfo) {
+          firstItemInfo = {
+            sku: k.sku,
+            namaLengkap: k.varian ? `${k.nama_barang} (${k.varian})` : k.nama_barang,
+          }
+        }
+
+        const prevRekap = rekapAlasan.get(alasanItem) || { kloter: 0, pcs: 0 }
+        rekapAlasan.set(alasanItem, {
+          kloter: prevRekap.kloter + 1,
+          pcs: prevRekap.pcs + pcs,
+        })
+
+        return [k.id_kloter, 'pengurangan', g, d, 0, 0, catatanItem, idUser]
       })
 
       await conn.query(
@@ -280,12 +307,36 @@ async function tarikKloter(ids, { alasan, catatan, idUser }) {
       throw new AppError('Tidak ada stok tersisa pada kloter yang dipilih untuk ditarik.', 400)
     }
 
+    const totalPcs = totalGudang + totalDisplay
+    const ringkasanTujuan = [...rekapAlasan.entries()]
+      .map(([tujuan, stat]) => `${tujuan}: ${stat.kloter} kloter (${stat.pcs} pcs)`)
+      .join('; ')
+    const ringkasanAlasan =
+      rekapAlasan.size === 1 ? [...rekapAlasan.keys()][0] : `${rekapAlasan.size} tujuan`
+
+    const skuLog = jumlahKloter === 1 && firstItemInfo ? firstItemInfo.sku : '-'
+    const namaLog =
+      jumlahKloter === 1 && firstItemInfo
+        ? firstItemInfo.namaLengkap
+        : `Penarikan ${jumlahKloter} Kloter Kedaluwarsa`
+    const keteranganBatch =
+      `Tarik ${jumlahKloter} kloter kedaluwarsa (total ${totalPcs} pcs: ` +
+      `Gudang ${totalGudang}, Display ${totalDisplay}). ` +
+      `Tujuan: ${ringkasanTujuan}.` +
+      (catatan ? ` Catatan: ${catatan}` : '')
+
+    await conn.query(
+      `INSERT INTO log_aktivitas (jenis, sku, nama_barang, keterangan, oleh)
+       VALUES ('retur', ?, ?, ?, ?)`,
+      [skuLog, namaLog, keteranganBatch, oleh || 'Admin']
+    )
+
     return {
       jumlah_kloter: jumlahKloter,
       total_gudang: totalGudang,
       total_display: totalDisplay,
-      total_pcs: totalGudang + totalDisplay,
-      alasan,
+      total_pcs: totalPcs,
+      ringkasan_alasan: ringkasanAlasan,
     }
   })
 }

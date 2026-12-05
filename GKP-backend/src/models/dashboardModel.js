@@ -143,6 +143,7 @@ async function aktivitasTerbaru(limit) {
        JOIN kloter_stok k ON k.id_kloter = m.id_kloter
        JOIN barang b ON b.id_barang = k.id_barang
        JOIN users u ON u.id_user = m.id_user
+       WHERE m.id_import IS NULL
        UNION ALL
        SELECT CONCAT('pergerakan-', p.id_pergerakan) AS id,
               p.id_pergerakan AS sort_id,

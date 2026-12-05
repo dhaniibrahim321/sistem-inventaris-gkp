@@ -87,3 +87,16 @@ export async function getRiwayat() {
 
   return result.data
 }
+
+export async function getRiwayatImportDetail(
+  idImport,
+  { page = 1, limit = 50, search = '' } = {}
+) {
+  const qs = new URLSearchParams({
+    page: String(page),
+    limit: String(limit),
+    ...(search ? { search } : {}),
+  }).toString()
+  const result = await request(`/riwayat/import/${idImport}?${qs}`)
+  return result.data
+}

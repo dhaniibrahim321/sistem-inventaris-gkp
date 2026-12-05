@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router-dom'
-import { Download, Search } from 'lucide-react'
+import { Download, Eye, Search } from 'lucide-react'
 import { Button, Select, Badge, Table } from '../components/common'
+import RiwayatImportDetailModal from '../components/RiwayatImportDetailModal'
 import { sortRiwayatTerbaru } from '../services/riwayatService'
 import { jenisAktivitasList } from '../services/data/riwayatData'
 import {
@@ -63,6 +64,7 @@ export default function RiwayatPage({ riwayat, setRiwayat }) {
   const [skuFilter, setSkuFilter] = useState(asal?.sku ?? '')
   const [dariDashboard, setDariDashboard] = useState(Boolean(asal))
   const [skuPersis, setSkuPersis] = useState(asal?.sku ?? '')
+  const [detailImportId, setDetailImportId] = useState(null)
 
   const filteredLog = sortRiwayatTerbaru(riwayat).filter((log) => {
     const tgl = String(
@@ -225,7 +227,28 @@ export default function RiwayatPage({ riwayat, setRiwayat }) {
     },
     { key: 'sku', label: 'SKU' },
     { key: 'nama', label: 'Nama Barang' },
-    { key: 'keterangan', label: 'Keterangan' },
+    {
+      key: 'keterangan',
+      label: 'Keterangan',
+      render: (value, row) => (
+        <div className="flex items-center gap-2.5">
+          <span>{value}</span>
+          {row.importId && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation()
+                setDetailImportId(row.importId)
+              }}
+              className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#8A7CD9]/50 bg-[#EDEAFF] px-2.5 py-1 text-xs font-semibold text-[#5B528D] transition-colors hover:bg-[#5B528D] hover:text-white"
+            >
+              <Eye size={13} />
+              <span>Lihat Rincian</span>
+            </button>
+          )}
+        </div>
+      ),
+    },
     { key: 'oleh', label: 'Oleh' },
   ]
 
@@ -349,8 +372,20 @@ export default function RiwayatPage({ riwayat, setRiwayat }) {
       )}
 
       <section aria-label="Tabel riwayat aktivitas">
-        <Table columns={columns} data={filteredLog} />
+        <Table
+          columns={columns}
+          data={filteredLog}
+          onRowClick={(row) => {
+            if (row.importId) setDetailImportId(row.importId)
+          }}
+        />
       </section>
+
+      <RiwayatImportDetailModal
+        key={detailImportId || 'closed'}
+        importId={detailImportId}
+        onClose={() => setDetailImportId(null)}
+      />
     </div>
   )
 }

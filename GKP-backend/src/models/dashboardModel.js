@@ -168,7 +168,7 @@ async function aktivitasTerbaru(limit) {
               o.created_at,
               DATE_FORMAT(o.tanggal_opname, '%Y-%m-%d') AS tanggal_transaksi,
               o.selisih AS jumlah,
-              CONCAT(k.nama_kloter, ': stok display sistem ', o.stok_sistem_display, ' -> fisik ', o.stok_fisik_display,
+              CONCAT(k.nama_kloter, ': total stok sistem ', o.stok_sistem_display, ' -> fisik ', o.stok_fisik_display,
                      '. Selisih ', IF(o.selisih > 0, '+', ''), o.selisih, ' (', o.status, ')',
                      IF(o.catatan IS NULL OR o.catatan = '', '', CONCAT('. ', o.catatan))) AS keterangan,
               k.nama_kloter,

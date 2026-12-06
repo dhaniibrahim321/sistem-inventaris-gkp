@@ -1,18 +1,49 @@
 import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router-dom'
-import { Search } from 'lucide-react'
-import { Select, Badge, Table } from '../components/common'
+import { Download, Eye, Search } from 'lucide-react'
+import { Button, Select, Badge, Table } from '../components/common'
+import RiwayatImportDetailModal from '../components/RiwayatImportDetailModal'
 import { sortRiwayatTerbaru } from '../services/riwayatService'
 import { jenisAktivitasList } from '../services/data/riwayatData'
-import { formatTanggal } from '../utils/dateHelpers'
+import {
+  formatTanggal,
+  rentangBulanIniISO,
+  rentangBulanLaluISO,
+  rentangHariTerakhirISO,
+  todayISOString,
+} from '../utils/dateHelpers'
 import { getRiwayat } from '../services/api'
 
 const jenisBadge = {
-  barang: <Badge variant="info">Kelola Data Barang</Badge>,
+  barang: <Badge variant="info">Data Barang</Badge>,
   masuk: <Badge variant="success">Barang Masuk</Badge>,
-  pergerakan: <Badge variant="default">Pergerakan Barang</Badge>,
-  stok: <Badge variant="purple">Penyesuaian Stok</Badge>,
+  pergerakan: <Badge variant="default">Pergerakan ke Display</Badge>,
+  transfer: <Badge variant="info">Transfer Cabang</Badge>,
+  penjualan: <Badge variant="danger">Penjualan</Badge>,
+  retur: <Badge variant="warning">Tarik / Retur Kedaluwarsa</Badge>,
+  stok: <Badge variant="purple">Penyesuaian / Pengurangan Stok</Badge>,
   opname: <Badge variant="warning">Stok Opname</Badge>,
+}
+
+const jenisLabelMap = Object.fromEntries(
+  jenisAktivitasList.map((item) => [item.value, item.label])
+)
+
+function escapeHtml(value) {
+  const str = String(value ?? '')
+  const trimmed = str.trim()
+  const safe =
+    typeof value !== 'number' &&
+    trimmed !== '-' &&
+    /^[=+\-@\t\r]/.test(str) &&
+    !/^[+-]?\d+(\.\d+)?$/.test(trimmed)
+      ? `'${str}`
+      : str
+  return safe
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
 }
 
 export default function RiwayatPage({ riwayat, setRiwayat }) {
@@ -42,18 +73,23 @@ export default function RiwayatPage({ riwayat, setRiwayat }) {
   const [skuFilter, setSkuFilter] = useState(asal?.sku ?? '')
   const [dariDashboard, setDariDashboard] = useState(Boolean(asal))
   const [skuPersis, setSkuPersis] = useState(asal?.sku ?? '')
+  const [detailImportId, setDetailImportId] = useState(null)
 
   const filteredLog = sortRiwayatTerbaru(riwayat).filter((log) => {
-    const tgl = dariDashboard ? log.tanggalTransaksi || log.tanggal : log.tanggal
-    const matchMulai = !tanggalMulai || tgl >= tanggalMulai
-    const matchAkhir = !tanggalAkhir || tgl <= tanggalAkhir
+    const tgl = String(
+      (dariDashboard ? log.tanggalTransaksi || log.tanggal : log.tanggal) || ''
+    ).slice(0, 10)
+    const matchMulai = !tanggalMulai || (tgl && tgl >= tanggalMulai)
+    const matchAkhir = !tanggalAkhir || (tgl && tgl <= tanggalAkhir)
     const matchJenis = !jenisFilter || log.jenis === jenisFilter
     const keyword = skuFilter.trim().toLowerCase()
+    const terms = keyword ? keyword.split(/\s+/).filter(Boolean) : []
+    const gabungan = [log.sku, log.nama, log.keterangan, log.oleh]
+      .map((val) => String(val ?? '').toLowerCase())
+      .join(' ')
     const matchSku = skuPersis
       ? log.sku === skuPersis
-      : !keyword ||
-        String(log.sku ?? '').toLowerCase().includes(keyword) ||
-        String(log.nama ?? '').toLowerCase().includes(keyword)
+      : terms.length === 0 || terms.every((term) => gabungan.includes(term))
     return matchMulai && matchAkhir && matchJenis && matchSku
   })
 
@@ -67,6 +103,124 @@ export default function RiwayatPage({ riwayat, setRiwayat }) {
   }
 
   const filterActive = tanggalMulai || tanggalAkhir || jenisFilter || skuFilter
+
+  const todayIso = todayISOString()
+  const preset7Hari = rentangHariTerakhirISO(7)
+  const presetBulanIni = rentangBulanIniISO()
+  const presetBulanLalu = rentangBulanLaluISO()
+
+  const presetTanggalList = [
+    { id: 'semua', label: 'Semua Waktu', mulai: '', akhir: '' },
+    { id: 'hari_ini', label: 'Hari Ini', mulai: todayIso, akhir: todayIso },
+    { id: '7_hari', label: '7 Hari', mulai: preset7Hari.mulai, akhir: preset7Hari.akhir },
+    { id: 'bulan_ini', label: 'Bulan Ini', mulai: presetBulanIni.mulai, akhir: presetBulanIni.akhir },
+    { id: 'bulan_lalu', label: 'Bulan Lalu', mulai: presetBulanLalu.mulai, akhir: presetBulanLalu.akhir },
+  ]
+
+  function pilihPresetTanggal(preset) {
+    setTanggalMulai(preset.mulai)
+    setTanggalAkhir(preset.akhir)
+    setDariDashboard(false)
+  }
+
+  function handleExportExcel() {
+    if (filteredLog.length === 0) {
+      alert('Tidak ada data riwayat yang sesuai filter untuk diunduh.')
+      return
+    }
+
+    const headers = [
+      'No',
+      'Tanggal',
+      'Waktu',
+      'Jenis',
+      'SKU',
+      'Nama Barang',
+      'Keterangan',
+      'Oleh',
+    ]
+
+    const dataRows = filteredLog.map((log, idx) => [
+      idx + 1,
+      formatTanggal(log.tanggal),
+      log.waktu || '-',
+      jenisLabelMap[log.jenis] || log.jenis || '-',
+      log.sku || '-',
+      log.nama || '-',
+      log.keterangan || '-',
+      log.oleh || '-',
+    ])
+
+    const rentangInfo =
+      tanggalMulai && tanggalAkhir
+        ? `${tanggalMulai} s/d ${tanggalAkhir}`
+        : tanggalMulai
+          ? `Mulai ${tanggalMulai}`
+          : tanggalAkhir
+            ? `Sampai ${tanggalAkhir}`
+            : 'Semua Waktu'
+    const jenisInfo = jenisFilter
+      ? jenisLabelMap[jenisFilter] || jenisFilter
+      : 'Semua Jenis'
+    const pencarianInfo = skuFilter.trim() ? `"${skuFilter.trim()}"` : '-'
+
+    const tableHtml = `
+      <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+      <head>
+        <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+        <!--[if gte mso 9]>
+        <xml>
+          <x:ExcelWorkbook>
+            <x:ExcelWorksheets>
+              <x:ExcelWorksheet>
+                <x:Name>Riwayat Aktivitas</x:Name>
+                <x:WorksheetOptions><x:DisplayGridlines/></x:WorksheetOptions>
+              </x:ExcelWorksheet>
+            </x:ExcelWorksheets>
+          </x:ExcelWorkbook>
+        </xml>
+        <![endif]-->
+        <style>
+          th { background-color: #8A7CD9; color: #ffffff; padding: 8px; font-weight: bold; border: 1px solid #cccccc; text-align: left; }
+          td { padding: 6px; border: 1px solid #cccccc; }
+        </style>
+      </head>
+      <body>
+        <h2>LAPORAN RIWAYAT AKTIVITAS INVENTARIS</h2>
+        <p>Periode: <b>${escapeHtml(rentangInfo)}</b> | Jenis: <b>${escapeHtml(jenisInfo)}</b> | Pencarian: <b>${escapeHtml(pencarianInfo)}</b> | Waktu Unduh: ${escapeHtml(new Date().toLocaleString('id-ID'))}</p>
+        <table border="1">
+          <thead>
+            <tr>
+              ${headers.map((h) => `<th>${escapeHtml(h)}</th>`).join('')}
+            </tr>
+          </thead>
+          <tbody>
+            ${dataRows
+              .map(
+                (row) =>
+                  `<tr>${row
+                    .map((val) => `<td>${escapeHtml(val)}</td>`)
+                    .join('')}</tr>`
+              )
+              .join('')}
+          </tbody>
+        </table>
+      </body>
+      </html>
+    `
+
+    const blob = new Blob([tableHtml], {
+      type: 'application/vnd.ms-excel;charset=utf-8',
+    })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `Laporan_Riwayat_Aktivitas_${todayIso}.xls`
+    document.body.appendChild(a)
+    a.click()
+    document.body.removeChild(a)
+    URL.revokeObjectURL(url)
+  }
 
   const columns = [
     {
@@ -82,21 +236,91 @@ export default function RiwayatPage({ riwayat, setRiwayat }) {
     },
     { key: 'sku', label: 'SKU' },
     { key: 'nama', label: 'Nama Barang' },
-    { key: 'keterangan', label: 'Keterangan' },
+    {
+      key: 'keterangan',
+      label: 'Keterangan',
+      render: (value, row) => (
+        <div className="flex items-center gap-2.5">
+          <span>{value}</span>
+          {row.importId && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation()
+                setDetailImportId(row.importId)
+              }}
+              className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#8A7CD9]/50 bg-[#EDEAFF] px-2.5 py-1 text-xs font-semibold text-[#5B528D] transition-colors hover:bg-[#5B528D] hover:text-white"
+            >
+              <Eye size={13} />
+              <span>Lihat Rincian</span>
+            </button>
+          )}
+        </div>
+      ),
+    },
     { key: 'oleh', label: 'Oleh' },
   ]
 
   return (
     <div className="space-y-6">
-      <header>
-        <h1 className="text-2xl font-bold text-gray-800">Riwayat Aktivitas</h1>
-        <p className="text-sm text-slate-500 mt-0.5">
-          Catatan seluruh aktivitas: kelola data barang, barang masuk, pergerakan barang,
-          penyesuaian stok, dan stok opname.
-        </p>
+      <header className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-gray-800">Riwayat Aktivitas</h1>
+          <p className="text-sm text-slate-500 mt-0.5">
+            Catatan seluruh aktivitas: data barang, barang masuk, pergerakan ke display,
+            transfer cabang, penjualan, retur kedaluwarsa, penyesuaian stok, dan stok opname.
+          </p>
+        </div>
+
+        <Button
+          type="button"
+          variant="outline"
+          onClick={handleExportExcel}
+          className="border-[#8A7CD9] text-[#5B528D] hover:bg-[#8A7CD9]/10"
+        >
+          <Download size={16} className="mr-1.5" />
+          Export Excel
+        </Button>
       </header>
 
       <section aria-label="Filter riwayat aktivitas" className="bg-white rounded-xl border border-slate-200 shadow-sm p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-xs font-semibold text-slate-600 mr-1">
+              Rentang Cepat:
+            </span>
+            {presetTanggalList.map((preset) => {
+              const aktif =
+                tanggalMulai === preset.mulai && tanggalAkhir === preset.akhir
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => pilihPresetTanggal(preset)}
+                  aria-pressed={aktif}
+                  className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                    aktif
+                      ? 'border-[#5B528D] bg-[#5B528D] text-white'
+                      : 'border-slate-200 bg-white text-slate-600 hover:bg-[#EDEAFF] hover:text-[#5B528D]'
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              )
+            })}
+          </div>
+
+          {filterActive && (
+            <button
+              type="button"
+              onClick={resetFilter}
+              className="text-xs font-medium text-rose-600 hover:text-rose-700"
+            >
+              Reset Filter
+            </button>
+          )}
+        </div>
+
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           <div>
             <label htmlFor="riwayat-dari" className="block text-sm font-medium text-slate-700 mb-1">Dari Tanggal</label>
@@ -144,18 +368,6 @@ export default function RiwayatPage({ riwayat, setRiwayat }) {
             </div>
           </div>
         </div>
-
-        {filterActive && (
-          <div className="flex justify-end">
-            <button
-              type="button"
-              onClick={resetFilter}
-              className="text-xs font-medium text-rose-600 hover:text-rose-700"
-            >
-              Reset Filter
-            </button>
-          </div>
-        )}
       </section>
 
       {dariDashboard && (
@@ -169,8 +381,20 @@ export default function RiwayatPage({ riwayat, setRiwayat }) {
       )}
 
       <section aria-label="Tabel riwayat aktivitas">
-        <Table columns={columns} data={filteredLog} />
+        <Table
+          columns={columns}
+          data={filteredLog}
+          onRowClick={(row) => {
+            if (row.importId) setDetailImportId(row.importId)
+          }}
+        />
       </section>
+
+      <RiwayatImportDetailModal
+        key={detailImportId || 'closed'}
+        importId={detailImportId}
+        onClose={() => setDetailImportId(null)}
+      />
     </div>
   )
 }

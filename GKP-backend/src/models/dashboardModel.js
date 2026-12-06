@@ -34,6 +34,7 @@ async function ringkasan({ batasGudang, batasDisplay, hariKedaluwarsa }) {
      JOIN barang b ON b.id_barang = k.id_barang
      WHERE k.is_deleted = 0 AND b.is_deleted = 0
        AND k.stok_gudang + k.stok_display > 0
+       AND k.tanggal_kedaluwarsa IS NOT NULL
        AND k.tanggal_kedaluwarsa <= DATE_ADD(CURDATE(), INTERVAL ? DAY)`,
     [hariKedaluwarsa]
   )
@@ -73,6 +74,7 @@ async function kedaluwarsa({ hari, limit }) {
      JOIN barang b ON b.id_barang = k.id_barang
      WHERE k.is_deleted = 0 AND b.is_deleted = 0
        AND k.stok_gudang + k.stok_display > 0
+       AND k.tanggal_kedaluwarsa IS NOT NULL
        AND k.tanggal_kedaluwarsa <= DATE_ADD(CURDATE(), INTERVAL ? DAY)
      ORDER BY k.tanggal_kedaluwarsa ASC, b.nama_barang ASC
      LIMIT ?`,
@@ -141,6 +143,7 @@ async function aktivitasTerbaru(limit) {
        JOIN kloter_stok k ON k.id_kloter = m.id_kloter
        JOIN barang b ON b.id_barang = k.id_barang
        JOIN users u ON u.id_user = m.id_user
+       WHERE m.id_import IS NULL
        UNION ALL
        SELECT CONCAT('pergerakan-', p.id_pergerakan) AS id,
               p.id_pergerakan AS sort_id,
@@ -158,6 +161,7 @@ async function aktivitasTerbaru(limit) {
        JOIN kloter_stok k ON k.id_kloter = p.id_kloter
        JOIN barang b ON b.id_barang = k.id_barang
        JOIN users u ON u.id_user = p.id_user
+       WHERE (p.catatan IS NULL OR p.catatan NOT LIKE '[Import #%]%')
        UNION ALL
        SELECT CONCAT('opname-', o.id_opname) AS id,
               o.id_opname AS sort_id,
@@ -165,7 +169,7 @@ async function aktivitasTerbaru(limit) {
               o.created_at,
               DATE_FORMAT(o.tanggal_opname, '%Y-%m-%d') AS tanggal_transaksi,
               o.selisih AS jumlah,
-              CONCAT(k.nama_kloter, ': stok display sistem ', o.stok_sistem_display, ' -> fisik ', o.stok_fisik_display,
+              CONCAT(k.nama_kloter, ': total stok sistem ', o.stok_sistem_display, ' -> fisik ', o.stok_fisik_display,
                      '. Selisih ', IF(o.selisih > 0, '+', ''), o.selisih, ' (', o.status, ')',
                      IF(o.catatan IS NULL OR o.catatan = '', '', CONCAT('. ', o.catatan))) AS keterangan,
               k.nama_kloter,
@@ -185,7 +189,9 @@ async function aktivitasTerbaru(limit) {
               DATE_FORMAT(ls.created_at, '%Y-%m-%d') AS tanggal_transaksi,
               NULL AS jumlah,
               IF(ls.jenis = 'pengurangan',
-                 CONCAT('Stok display ', k.nama_kloter, ' dikurangi ', ls.stok_display_lama, ' -> ', ls.stok_display_baru,
+                 CONCAT('Stok ', k.nama_kloter, ' dikurangi',
+                        IF(ls.stok_gudang_lama <> ls.stok_gudang_baru, CONCAT(' (gudang ', ls.stok_gudang_lama, ' -> ', ls.stok_gudang_baru, ')'), ''),
+                        IF(ls.stok_display_lama <> ls.stok_display_baru, CONCAT(' (display ', ls.stok_display_lama, ' -> ', ls.stok_display_baru, ')'), ''),
                         IF(ls.catatan IS NULL OR ls.catatan = '', '', CONCAT('. ', ls.catatan))),
                  CONCAT('Koreksi / penyesuaian stok ', k.nama_kloter, ': gudang ', ls.stok_gudang_lama, ' -> ', ls.stok_gudang_baru,
                         ', display ', ls.stok_display_lama, ' -> ', ls.stok_display_baru,
@@ -198,6 +204,7 @@ async function aktivitasTerbaru(limit) {
        JOIN kloter_stok k ON k.id_kloter = ls.id_kloter
        JOIN barang b ON b.id_barang = k.id_barang
        JOIN users u ON u.id_user = ls.id_user
+       WHERE (ls.catatan IS NULL OR (ls.catatan NOT LIKE '[Import #%]%' AND ls.catatan NOT LIKE '[Transfer Cabang]%'))
      ) x
      ORDER BY x.created_at DESC, x.sort_id DESC
      LIMIT ?`,

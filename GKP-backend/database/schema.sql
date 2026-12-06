@@ -28,6 +28,22 @@ CREATE TABLE IF NOT EXISTS users (
   CONSTRAINT chk_users_status CHECK (status IN ('pending', 'aktif', 'ditolak', 'nonaktif'))
 ) ENGINE=InnoDB;
 
+CREATE TABLE IF NOT EXISTS password_reset_requests (
+  id_reset      INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  id_user       INT UNSIGNED NOT NULL,
+  password_hash VARCHAR(255) NOT NULL,
+  status        VARCHAR(20)  NOT NULL DEFAULT 'pending',
+  processed_by  INT UNSIGNED NULL,
+  processed_at  DATETIME     NULL,
+  created_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT fk_reset_user         FOREIGN KEY (id_user)      REFERENCES users(id_user) ON DELETE RESTRICT,
+  CONSTRAINT fk_reset_processed_by FOREIGN KEY (processed_by) REFERENCES users(id_user) ON DELETE RESTRICT,
+  CONSTRAINT chk_reset_status      CHECK (status IN ('pending', 'disetujui', 'ditolak')),
+  INDEX idx_reset_status_created (status, created_at),
+  INDEX idx_reset_user_status (id_user, status)
+) ENGINE=InnoDB;
+
 -- ---------------------------------------------------------------------
 -- barang: master data (identitas barang saja, tanpa stok)
 -- SKU tetap UNIQUE walau barang di-soft-delete agar riwayat tidak ambigu.
@@ -55,7 +71,7 @@ CREATE TABLE IF NOT EXISTS kloter_stok (
   id_kloter            INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   id_barang            INT UNSIGNED NOT NULL,
   nama_kloter          VARCHAR(50)  NOT NULL,
-  tanggal_kedaluwarsa  DATE         NOT NULL,
+  tanggal_kedaluwarsa  DATE         NULL,
   stok_gudang          INT UNSIGNED NOT NULL DEFAULT 0,
   stok_display         INT UNSIGNED NOT NULL DEFAULT 0,
   is_deleted           TINYINT(1)   NOT NULL DEFAULT 0,
@@ -76,6 +92,22 @@ CREATE TABLE IF NOT EXISTS kloter_stok (
 -- ---------------------------------------------------------------------
 -- log_barang_masuk: setiap pencatatan masuk membuat tepat SATU kloter baru
 -- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS log_import (
+  id_import          INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  jenis              VARCHAR(30)  NOT NULL,
+  nama_file          VARCHAR(255) NOT NULL,
+  hash_file          CHAR(64)     NOT NULL,
+  jumlah_baris       INT UNSIGNED NOT NULL DEFAULT 0,
+  jumlah_barang_baru INT UNSIGNED NOT NULL DEFAULT 0,
+  jumlah_kloter      INT UNSIGNED NOT NULL DEFAULT 0,
+  total_qty          INT UNSIGNED NOT NULL DEFAULT 0,
+  id_user            INT UNSIGNED NOT NULL,
+  created_at         DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_import_hash_jenis (hash_file, jenis),
+  CONSTRAINT fk_import_user FOREIGN KEY (id_user) REFERENCES users(id_user) ON DELETE RESTRICT,
+  INDEX idx_import_jenis_tgl (jenis, created_at)
+) ENGINE=InnoDB;
+
 CREATE TABLE IF NOT EXISTS log_barang_masuk (
   id_masuk       INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   id_kloter      INT UNSIGNED  NOT NULL,
@@ -84,13 +116,15 @@ CREATE TABLE IF NOT EXISTS log_barang_masuk (
   lokasi_rak     VARCHAR(100)  NULL,
   catatan        VARCHAR(1000) NULL,
   id_user        INT UNSIGNED  NOT NULL,
+  id_import      INT UNSIGNED  NULL,
   created_at     DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT fk_masuk_kloter FOREIGN KEY (id_kloter) REFERENCES kloter_stok(id_kloter) ON DELETE RESTRICT,
   CONSTRAINT fk_masuk_user   FOREIGN KEY (id_user)   REFERENCES users(id_user)         ON DELETE RESTRICT,
+  CONSTRAINT fk_masuk_import FOREIGN KEY (id_import) REFERENCES log_import(id_import)  ON DELETE RESTRICT,
   CONSTRAINT chk_masuk_jumlah CHECK (jumlah > 0),
-  -- Riwayat terbaru + pagination: ORDER BY tanggal_masuk DESC, id_masuk DESC
   INDEX idx_masuk_tgl (tanggal_masuk, id_masuk),
-  INDEX idx_masuk_user (id_user)
+  INDEX idx_masuk_user (id_user),
+  INDEX idx_masuk_import (id_import)
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
@@ -155,6 +189,31 @@ CREATE TABLE IF NOT EXISTS log_stok (
   CONSTRAINT fk_log_stok_kloter FOREIGN KEY (id_kloter) REFERENCES kloter_stok(id_kloter) ON DELETE RESTRICT,
   CONSTRAINT fk_log_stok_user   FOREIGN KEY (id_user)   REFERENCES users(id_user)         ON DELETE RESTRICT,
   INDEX idx_log_stok_created (created_at)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS log_penjualan (
+  id_penjualan       INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  id_import          INT UNSIGNED NOT NULL,
+  order_no           VARCHAR(80)  NOT NULL,
+  id_barang          INT UNSIGNED NOT NULL,
+  id_kloter          INT UNSIGNED NOT NULL,
+  sku                VARCHAR(50)  NOT NULL,
+  jumlah             INT UNSIGNED NOT NULL,
+  tanggal_penjualan  DATE         NOT NULL,
+  waktu_order        DATETIME     NULL,
+  id_user            INT UNSIGNED NOT NULL,
+  created_at         DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_penjualan_import FOREIGN KEY (id_import) REFERENCES log_import(id_import)  ON DELETE RESTRICT,
+  CONSTRAINT fk_penjualan_barang FOREIGN KEY (id_barang) REFERENCES barang(id_barang)      ON DELETE RESTRICT,
+  CONSTRAINT fk_penjualan_kloter FOREIGN KEY (id_kloter) REFERENCES kloter_stok(id_kloter) ON DELETE RESTRICT,
+  CONSTRAINT fk_penjualan_user   FOREIGN KEY (id_user)   REFERENCES users(id_user)         ON DELETE RESTRICT,
+  CONSTRAINT chk_penjualan_jumlah CHECK (jumlah > 0),
+  CONSTRAINT uq_penjualan_order_sku_kloter UNIQUE (order_no, sku, id_kloter),
+  INDEX idx_penjualan_order_sku (order_no, sku),
+  INDEX idx_penjualan_tgl (tanggal_penjualan, id_penjualan),
+  INDEX idx_penjualan_import (id_import),
+  INDEX idx_penjualan_kloter (id_kloter),
+  INDEX idx_penjualan_user (id_user)
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------

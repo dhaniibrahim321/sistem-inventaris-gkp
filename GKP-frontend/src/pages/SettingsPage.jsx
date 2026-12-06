@@ -11,12 +11,20 @@ import {
   X,
   UserX,
   Loader2,
+  KeyRound,
+  Eye,
+  EyeOff,
+  CheckCircle2,
+  AlertCircle,
 } from 'lucide-react'
 import {
   formatRoleLabel,
+  getDaftarResetPassword,
   getDaftarStaf,
   getStoredUser,
   nonaktifkanStaf,
+  ubahPasswordSaya,
+  verifikasiResetPassword,
   verifikasiStaf,
 } from '../services/userService'
 import { formatTanggal } from '../utils/dateHelpers'
@@ -90,6 +98,37 @@ function NumberInput({ label, value, onChange, suffix, min = 0 }) {
   )
 }
 
+function SettingPasswordInput({ id, label, value, onChange, placeholder, disabled }) {
+  const [visible, setVisible] = useState(false)
+
+  return (
+    <div>
+      <label htmlFor={id} className="block text-xs font-medium text-slate-600 mb-1.5">
+        {label}
+      </label>
+      <div className="relative">
+        <input
+          id={id}
+          type={visible ? 'text' : 'password'}
+          value={value}
+          disabled={disabled}
+          onChange={onChange}
+          placeholder={placeholder}
+          className="w-full rounded-lg border border-slate-200 px-3 py-2 pr-10 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-violet-200 focus:border-violet-300 disabled:bg-slate-50"
+        />
+        <button
+          type="button"
+          onClick={() => setVisible((v) => !v)}
+          aria-label={visible ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
+          className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+        >
+          {visible ? <EyeOff size={15} /> : <Eye size={15} />}
+        </button>
+      </div>
+    </div>
+  )
+}
+
 const STATUS_STYLE = {
   aktif: 'bg-emerald-50 text-emerald-700 border-emerald-200',
   nonaktif: 'bg-slate-100 text-slate-600 border-slate-200',
@@ -112,9 +151,17 @@ export default function SettingsPage() {
   const [saved, setSaved] = useState(false)
 
   const [staffList, setStaffList] = useState([])
+  const [resetList, setResetList] = useState([])
   const [loadingStaff, setLoadingStaff] = useState(false)
   const [actionUserId, setActionUserId] = useState(null)
+  const [actionResetId, setActionResetId] = useState(null)
   const [staffNotice, setStaffNotice] = useState({ type: '', text: '' })
+
+  const [passwordLama, setPasswordLama] = useState('')
+  const [passwordBaru, setPasswordBaru] = useState('')
+  const [konfirmasiPasswordBaru, setKonfirmasiPasswordBaru] = useState('')
+  const [savingPassword, setSavingPassword] = useState(false)
+  const [passwordNotice, setPasswordNotice] = useState({ type: '', text: '' })
 
   useEffect(() => {
     setSaved(false)
@@ -124,8 +171,12 @@ export default function SettingsPage() {
     if (!isSuperAdmin) return
     setLoadingStaff(true)
     try {
-      const data = await getDaftarStaf()
-      setStaffList(Array.isArray(data?.items) ? data.items : [])
+      const [dataStaff, dataResets] = await Promise.all([
+        getDaftarStaf(),
+        getDaftarResetPassword(),
+      ])
+      setStaffList(Array.isArray(dataStaff?.items) ? dataStaff.items : [])
+      setResetList(Array.isArray(dataResets?.items) ? dataResets.items : [])
     } catch (err) {
       setStaffNotice({ type: 'error', text: err.message || 'Gagal memuat daftar akun staf.' })
     } finally {
@@ -194,6 +245,73 @@ export default function SettingsPage() {
       setStaffNotice({ type: 'error', text: err.message })
     } finally {
       setActionUserId(null)
+    }
+  }
+
+  async function handleVerifyReset(item, action) {
+    if (action === 'reject') {
+      const yakin = window.confirm(
+        `Tolak permintaan reset kata sandi dari "${item.nama}" (@${item.username})?`
+      )
+      if (!yakin) return
+    }
+
+    setActionResetId(item.id_reset)
+    setStaffNotice({ type: '', text: '' })
+    try {
+      const res = await verifikasiResetPassword(item.id_reset, action)
+      setStaffNotice({ type: 'success', text: res.message })
+      await loadStaff()
+      window.dispatchEvent(new Event('staff-verification-updated'))
+    } catch (err) {
+      setStaffNotice({ type: 'error', text: err.message })
+    } finally {
+      setActionResetId(null)
+    }
+  }
+
+  async function handleChangePassword(e) {
+    e.preventDefault()
+    setPasswordNotice({ type: '', text: '' })
+
+    if (!passwordLama) {
+      setPasswordNotice({ type: 'error', text: 'Kata sandi lama wajib diisi.' })
+      return
+    }
+    if (passwordBaru.length < 8) {
+      setPasswordNotice({ type: 'error', text: 'Kata sandi baru minimal 8 karakter.' })
+      return
+    }
+    if (passwordBaru !== konfirmasiPasswordBaru) {
+      setPasswordNotice({ type: 'error', text: 'Konfirmasi kata sandi baru tidak cocok.' })
+      return
+    }
+    if (passwordLama === passwordBaru) {
+      setPasswordNotice({ type: 'error', text: 'Kata sandi baru harus berbeda dari kata sandi lama.' })
+      return
+    }
+
+    setSavingPassword(true)
+    try {
+      const res = await ubahPasswordSaya({
+        password_lama: passwordLama,
+        password_baru: passwordBaru,
+        konfirmasi_password: konfirmasiPasswordBaru,
+      })
+      setPasswordNotice({
+        type: 'success',
+        text: res?.message || 'Kata sandi berhasil diperbarui.',
+      })
+      setPasswordLama('')
+      setPasswordBaru('')
+      setKonfirmasiPasswordBaru('')
+    } catch (err) {
+      setPasswordNotice({
+        type: 'error',
+        text: err.message || 'Gagal memperbarui kata sandi.',
+      })
+    } finally {
+      setSavingPassword(false)
     }
   }
 
@@ -290,6 +408,87 @@ export default function SettingsPage() {
         </div>
       </SettingCard>
 
+      <SettingCard
+        icon={KeyRound}
+        title="Keamanan Akun (Ubah Kata Sandi)"
+        description={`Perbarui kata sandi untuk akun ${user?.nama || 'Anda'} (@${user?.username || '-'}).`}
+      >
+        <form onSubmit={handleChangePassword} className="space-y-4">
+          {passwordNotice.text && (
+            <div
+              className={`flex items-start gap-2 rounded-lg border px-3.5 py-2.5 text-xs font-medium ${
+                passwordNotice.type === 'error'
+                  ? 'border-rose-200 bg-rose-50 text-rose-700'
+                  : 'border-emerald-200 bg-emerald-50 text-emerald-700'
+              }`}
+            >
+              {passwordNotice.type === 'error' ? (
+                <AlertCircle size={15} className="mt-0.5 shrink-0" />
+              ) : (
+                <CheckCircle2 size={15} className="mt-0.5 shrink-0" />
+              )}
+              <span>{passwordNotice.text}</span>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+            <SettingPasswordInput
+              id="chg-old-password"
+              label="Kata sandi lama"
+              placeholder="Masukkan sandi saat ini"
+              value={passwordLama}
+              disabled={savingPassword}
+              onChange={(e) => {
+                setPasswordLama(e.target.value)
+                if (passwordNotice.text) setPasswordNotice({ type: '', text: '' })
+              }}
+            />
+            <SettingPasswordInput
+              id="chg-new-password"
+              label="Kata sandi baru"
+              placeholder="Minimal 8 karakter"
+              value={passwordBaru}
+              disabled={savingPassword}
+              onChange={(e) => {
+                setPasswordBaru(e.target.value)
+                if (passwordNotice.text) setPasswordNotice({ type: '', text: '' })
+              }}
+            />
+            <SettingPasswordInput
+              id="chg-confirm-password"
+              label="Konfirmasi kata sandi baru"
+              placeholder="Ulangi sandi baru"
+              value={konfirmasiPasswordBaru}
+              disabled={savingPassword}
+              onChange={(e) => {
+                setKonfirmasiPasswordBaru(e.target.value)
+                if (passwordNotice.text) setPasswordNotice({ type: '', text: '' })
+              }}
+            />
+          </div>
+
+          <div className="flex justify-end">
+            <button
+              type="submit"
+              disabled={savingPassword}
+              className="inline-flex items-center gap-2 rounded-lg bg-[#5B528D] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#4a4275] disabled:opacity-50"
+            >
+              {savingPassword ? (
+                <>
+                  <Loader2 size={14} className="animate-spin" />
+                  Memperbarui...
+                </>
+              ) : (
+                <>
+                  <KeyRound size={14} />
+                  Perbarui Kata Sandi
+                </>
+              )}
+            </button>
+          </div>
+        </form>
+      </SettingCard>
+
       {isSuperAdmin && (
         <>
           {staffNotice.text && (
@@ -354,6 +553,69 @@ export default function SettingsPage() {
                           type="button"
                           disabled={busy}
                           onClick={() => handleVerify(item, 'reject')}
+                          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 text-xs font-semibold hover:bg-rose-100 disabled:opacity-50"
+                        >
+                          <X size={14} />
+                          Tolak
+                        </button>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </SettingCard>
+
+          <SettingCard
+            icon={KeyRound}
+            title="Permintaan Reset Kata Sandi Staf"
+            description="Verifikasi permohonan lupa kata sandi dari akun staf gudang aktif."
+            badge={
+              resetList.length > 0 ? (
+                <span className="px-2.5 py-1 rounded-full bg-rose-100 text-rose-700 text-xs font-semibold">
+                  {resetList.length} menunggu
+                </span>
+              ) : null
+            }
+          >
+            {loadingStaff ? (
+              <div className="flex items-center justify-center py-6 text-slate-400 text-xs gap-2">
+                <Loader2 size={16} className="animate-spin" />
+                <span>Memuat permintaan reset kata sandi...</span>
+              </div>
+            ) : resetList.length === 0 ? (
+              <p className="text-xs text-slate-400 py-4 text-center">
+                Belum ada permintaan reset kata sandi dari staf.
+              </p>
+            ) : (
+              <div className="divide-y divide-slate-100">
+                {resetList.map((item) => {
+                  const busy = actionResetId === item.id_reset
+                  return (
+                    <div
+                      key={item.id_reset}
+                      className="py-3 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    >
+                      <div>
+                        <p className="text-sm font-medium text-slate-800">{item.nama}</p>
+                        <p className="text-xs text-slate-500">
+                          @{item.username} • Diajukan {formatTanggal(String(item.created_at).slice(0, 10))}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => handleVerifyReset(item, 'approve')}
+                          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 disabled:opacity-50"
+                        >
+                          <Check size={14} />
+                          Setujui
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => handleVerifyReset(item, 'reject')}
                           className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 text-xs font-semibold hover:bg-rose-100 disabled:opacity-50"
                         >
                           <X size={14} />

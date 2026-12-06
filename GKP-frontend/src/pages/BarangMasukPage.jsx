@@ -12,10 +12,14 @@ import {
   Layers,
   Loader2,
   Pencil,
-  AlertTriangle,
+  FileSpreadsheet,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react'
 
 import { Button, Modal } from '../components/common'
+import ImportBarangMasukModal from '../components/ImportBarangMasukModal'
+import { cocokPencarian } from '../utils/brandHelpers'
 import {
   buatEntriRiwayat,
   tambahRiwayat,
@@ -28,9 +32,12 @@ import {
   getStokView,
   nomorKloterBerikutnya,
 } from '../utils/kloterHelpers'
-import { todayISOString, formatTanggal } from '../utils/dateHelpers'
+import { formatTanggal, todayISOString } from '../utils/dateHelpers'
 import { simpanBarangMasuk } from '../services/barangMasukService'
 import * as stokService from '../services/stokService'
+
+const LIST_PAGE_SIZE = 30
+const KOREKSI_MAX_OPTIONS = 100
 
 const inputClass =
   'w-full rounded-lg border bg-white py-2.5 text-sm outline-none transition ' +
@@ -46,15 +53,17 @@ export default function BarangMasukPage({
   barang = [],
   setBarang,
   setRiwayat,
+  refreshData,
 }) {
   const [dbBarang, setDbBarang] = useState(null)
   const [loading, setLoading] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  const [modalImportOpen, setModalImportOpen] = useState(false)
 
   async function muatDataBarang() {
     setLoading(true)
     try {
-      const res = await stokService.getDaftarStok({ limit: 1000 })
+      const res = await stokService.getDaftarStok({ limit: 30000 })
       if (res?.data && Array.isArray(res.data)) {
         const mapped = res.data.map((b) => ({
           id: b.id_barang,
@@ -99,6 +108,7 @@ export default function BarangMasukPage({
     barangAktif.find((item) => item.id === barangIdAwal) || null
 
   const [search, setSearch] = useState('')
+  const [listPage, setListPage] = useState(1)
   const [selectedId, setSelectedId] = useState(
     barangAwal ? barangAwal.id : null
   )
@@ -148,30 +158,30 @@ export default function BarangMasukPage({
   const satuan = selectedItem?.satuan || 'pcs'
 
   const filteredItems = useMemo(() => {
-    const keyword = search.trim().toLowerCase()
-
-    if (!keyword) return barangAktif
-
-    return barangAktif.filter(
-      (item) =>
-        String(item.nama ?? '').toLowerCase().includes(keyword) ||
-        String(item.varian ?? '').toLowerCase().includes(keyword) ||
-        String(item.brand ?? '').toLowerCase().includes(keyword) ||
-        String(item.sku ?? '').toLowerCase().includes(keyword)
-    )
+    return barangAktif.filter((item) => cocokPencarian(item, search))
   }, [barangAktif, search])
 
+  const totalListPages = Math.max(1, Math.ceil(filteredItems.length / LIST_PAGE_SIZE))
+  const safeListPage = Math.min(listPage, totalListPages)
+  const paginatedItems = useMemo(() => {
+    const start = (safeListPage - 1) * LIST_PAGE_SIZE
+    return filteredItems.slice(start, start + LIST_PAGE_SIZE)
+  }, [filteredItems, safeListPage])
+
   const koreksiBarangFiltered = useMemo(() => {
-    const keyword = koreksiSearch.trim().toLowerCase()
-    if (!keyword) return barangAktif
-    return barangAktif.filter(
-      (item) =>
-        String(item.sku ?? '').toLowerCase().includes(keyword) ||
-        String(item.nama ?? '').toLowerCase().includes(keyword) ||
-        String(item.varian ?? '').toLowerCase().includes(keyword) ||
-        String(item.brand ?? '').toLowerCase().includes(keyword)
-    )
+    return barangAktif.filter((item) => cocokPencarian(item, koreksiSearch))
   }, [barangAktif, koreksiSearch])
+
+  const koreksiOptions = useMemo(() => {
+    const sliced = koreksiBarangFiltered.slice(0, KOREKSI_MAX_OPTIONS)
+    if (koreksiBarangId && !sliced.some((b) => String(b.id) === String(koreksiBarangId))) {
+      const current = barangAktif.find((b) => String(b.id) === String(koreksiBarangId))
+      if (current) return [current, ...sliced]
+    }
+    return sliced
+  }, [koreksiBarangFiltered, koreksiBarangId, barangAktif])
+
+  const todayIso = todayISOString()
 
   useEffect(() => {
     if (selectedId === null) return
@@ -223,10 +233,10 @@ export default function BarangMasukPage({
       modeKloter === 'baru' &&
       tanggalKadaluarsa &&
       tanggalMasuk &&
-      tanggalKadaluarsa < tanggalMasuk
+      tanggalKadaluarsa <= tanggalMasuk
     ) {
       errs.tanggalKadaluarsa =
-        'Tanggal kedaluwarsa tidak boleh lebih awal dari tanggal masuk.'
+        'Tanggal kedaluwarsa harus setelah tanggal masuk.'
     }
 
     return errs
@@ -264,8 +274,9 @@ export default function BarangMasukPage({
         id_barang: selectedItem.id,
         jumlah: jumlahMasuk,
         tanggal_masuk: tanggalMasuk,
-        tanggal_kedaluwarsa: expDate,
-        ...(isKloterAda ? { id_kloter: Number(idKloterTerpilih) } : {}),
+        ...(isKloterAda
+          ? { id_kloter: Number(idKloterTerpilih) }
+          : { tanggal_kedaluwarsa: expDate }),
         catatan: catatan.trim() || undefined,
       }
       const res = await simpanBarangMasuk(payload)
@@ -375,16 +386,7 @@ export default function BarangMasukPage({
 
   function handleKoreksiSearchChange(value) {
     setKoreksiSearch(value)
-    const keyword = value.trim().toLowerCase()
-    const matched = !keyword
-      ? barangAktif
-      : barangAktif.filter(
-          (item) =>
-            String(item.sku ?? '').toLowerCase().includes(keyword) ||
-            String(item.nama ?? '').toLowerCase().includes(keyword) ||
-            String(item.varian ?? '').toLowerCase().includes(keyword) ||
-            String(item.brand ?? '').toLowerCase().includes(keyword)
-        )
+    const matched = barangAktif.filter((item) => cocokPencarian(item, value))
     const masihAda = matched.some((item) => String(item.id) === String(koreksiBarangId))
     if (!masihAda) {
       pilihBarangUntukKoreksi(matched[0] || null)
@@ -498,26 +500,36 @@ export default function BarangMasukPage({
           </p>
         </div>
 
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => {
-            setModalKoreksiOpen(true)
-            setKoreksiSearch('')
-            setKoreksiCatatan('')
-            setKoreksiError('')
-            setKoreksiSuccess('')
-            if (selectedItem) {
-              pilihBarangUntukKoreksi(selectedItem)
-            } else if (barangAktif.length > 0) {
-              pilihBarangUntukKoreksi(barangAktif[0])
-            }
-          }}
-          className="border-[#8A7CD9] text-[#5B528D] hover:bg-[#8A7CD9]/10"
-        >
-          <Pencil size={15} className="mr-1.5" />
-          Koreksi / Edit Jumlah Stok Kloter
-        </Button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Button
+            type="button"
+            onClick={() => setModalImportOpen(true)}
+          >
+            <FileSpreadsheet size={15} className="mr-1.5" />
+            Import Excel
+          </Button>
+
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              setModalKoreksiOpen(true)
+              setKoreksiSearch('')
+              setKoreksiCatatan('')
+              setKoreksiError('')
+              setKoreksiSuccess('')
+              if (selectedItem) {
+                pilihBarangUntukKoreksi(selectedItem)
+              } else if (barangAktif.length > 0) {
+                pilihBarangUntukKoreksi(barangAktif[0])
+              }
+            }}
+            className="border-[#8A7CD9] text-[#5B528D] hover:bg-[#8A7CD9]/10"
+          >
+            <Pencil size={15} className="mr-1.5" />
+            Koreksi / Edit Jumlah Stok Kloter
+          </Button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
@@ -550,7 +562,10 @@ export default function BarangMasukPage({
                 id="search-barang-masuk"
                 type="text"
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => {
+                  setSearch(e.target.value)
+                  setListPage(1)
+                }}
                 placeholder="Cari nama barang atau SKU..."
                 className={`${inputClass} border-gray-300 pl-10 pr-4`}
               />
@@ -580,7 +595,7 @@ export default function BarangMasukPage({
                   </p>
                 </div>
               ) : (
-                filteredItems.map((item) => {
+                paginatedItems.map((item) => {
                   const isSelected = selectedId === item.id
 
                   return (
@@ -637,6 +652,39 @@ export default function BarangMasukPage({
                 })
               )}
             </div>
+
+            {filteredItems.length > LIST_PAGE_SIZE && (
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 pt-3 text-xs text-slate-600">
+                <span className="tabular-nums">
+                  {((safeListPage - 1) * LIST_PAGE_SIZE + 1).toLocaleString('id-ID')}–
+                  {Math.min(safeListPage * LIST_PAGE_SIZE, filteredItems.length).toLocaleString('id-ID')} dari{' '}
+                  {filteredItems.length.toLocaleString('id-ID')} barang
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setListPage((p) => Math.max(1, p - 1))}
+                    disabled={safeListPage <= 1}
+                    aria-label="Halaman barang sebelumnya"
+                    className="rounded-md border border-slate-300 bg-white p-1 text-slate-600 hover:bg-slate-100 disabled:opacity-40"
+                  >
+                    <ChevronLeft size={14} />
+                  </button>
+                  <span className="px-1 font-medium tabular-nums">
+                    {safeListPage} / {totalListPages}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setListPage((p) => Math.min(totalListPages, p + 1))}
+                    disabled={safeListPage >= totalListPages}
+                    aria-label="Halaman barang berikutnya"
+                    className="rounded-md border border-slate-300 bg-white p-1 text-slate-600 hover:bg-slate-100 disabled:opacity-40"
+                  >
+                    <ChevronRight size={14} />
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </section>
 
@@ -824,7 +872,7 @@ export default function BarangMasukPage({
                             >
                               {selectedItem.kloter.map((k) => (
                                 <option key={k.id} value={String(k.id)}>
-                                  Kloter {k.nomor} — Stok Gudang: {k.stokGudang} {satuan} — Exp: {k.tanggalKadaluarsa ? formatTanggal(k.tanggalKadaluarsa) : '-'}
+                                  Kloter {k.nomor} — Stok Gudang: {k.stokGudang} {satuan} — Exp: {k.tanggalKadaluarsa ? formatTanggal(k.tanggalKadaluarsa) : 'ED belum diisi'}
                                 </option>
                               ))}
                             </select>
@@ -926,6 +974,7 @@ export default function BarangMasukPage({
                         <input
                           id="tanggal-masuk"
                           type="date"
+                          max={todayIso}
                           value={tanggalMasuk}
                           onChange={(e) => setTanggalMasuk(e.target.value)}
                           className={`${inputClass} pl-10 pr-4 ${
@@ -1031,8 +1080,10 @@ export default function BarangMasukPage({
                 className="w-full rounded-lg border border-slate-300 pl-9 pr-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#8A7CD9]"
               />
             </div>
-            <p className="mt-1 text-[11px] text-slate-400">
-              Menampilkan {koreksiBarangFiltered.length} dari {barangAktif.length} barang
+            <p className="mt-1 text-[11px] text-slate-400 tabular-nums">
+              {koreksiBarangFiltered.length > KOREKSI_MAX_OPTIONS
+                ? `Menampilkan ${KOREKSI_MAX_OPTIONS} pertama dari ${koreksiBarangFiltered.length.toLocaleString('id-ID')} barang — ketik SKU/nama untuk menyaring`
+                : `Menampilkan ${koreksiBarangFiltered.length.toLocaleString('id-ID')} dari ${barangAktif.length.toLocaleString('id-ID')} barang`}
             </p>
           </div>
 
@@ -1051,7 +1102,7 @@ export default function BarangMasukPage({
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#8A7CD9]"
             >
               <option value="">-- Pilih Barang --</option>
-              {koreksiBarangFiltered.map((b) => (
+              {koreksiOptions.map((b) => (
                 <option key={b.id} value={String(b.id)}>
                   {b.sku} - {b.nama}
                   {b.varian ? ` (${b.varian})` : ''}
@@ -1086,7 +1137,7 @@ export default function BarangMasukPage({
                 >
                   {koreksiBarang.kloter.map((k) => (
                     <option key={k.id} value={String(k.id)}>
-                      Kloter {k.nomor} (Gudang: {k.stokGudang}, Display: {k.stokDisplay}) - Exp: {k.tanggalKadaluarsa ? formatTanggal(k.tanggalKadaluarsa) : '-'}
+                      Kloter {k.nomor} (Gudang: {k.stokGudang}, Display: {k.stokDisplay}) - Exp: {k.tanggalKadaluarsa ? formatTanggal(k.tanggalKadaluarsa) : 'ED belum diisi'}
                     </option>
                   ))}
                 </select>
@@ -1185,6 +1236,18 @@ export default function BarangMasukPage({
           </div>
         </form>
       </Modal>
+
+      <ImportBarangMasukModal
+        isOpen={modalImportOpen}
+        onClose={() => setModalImportOpen(false)}
+        existingBarang={barangAktif}
+        onSuccess={async () => {
+          await muatDataBarang()
+          if (typeof refreshData === 'function') {
+            await refreshData()
+          }
+        }}
+      />
     </div>
   )
 }

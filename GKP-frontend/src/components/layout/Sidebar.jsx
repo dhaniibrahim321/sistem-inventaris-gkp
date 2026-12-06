@@ -1,10 +1,16 @@
-import { NavLink, useNavigate } from 'react-router-dom'
+import { useState } from 'react'
+import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import {
   LayoutDashboard,
   Package,
   PackagePlus,
   ArrowLeftRight,
+  Truck,
   BarChart3,
+  Warehouse,
+  Store,
+  CalendarClock,
+  ChevronDown,
   ClipboardCheck,
   History,
   LogOut,
@@ -19,15 +25,51 @@ const menuItems = [
   { label: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
   { label: 'Kelola Data Barang', path: '/barang', icon: Package },
   { label: 'Pencatatan Barang', path: '/barang-masuk', icon: PackagePlus },
-  { label: 'Pergerakan Barang', path: '/pergerakan', icon: ArrowLeftRight },
-  { label: 'Stok Barang', path: '/stok', icon: BarChart3 },
+  {
+    label: 'Pergerakan Barang',
+    path: '/pergerakan',
+    icon: ArrowLeftRight,
+    children: [
+      { label: 'Gudang ke Display', path: '/pergerakan', icon: ArrowLeftRight, end: true },
+      { label: 'Transfer Cabang', path: '/pergerakan/transfer-cabang', icon: Truck },
+    ],
+  },
+  {
+    label: 'Stok Barang',
+    path: '/stok',
+    icon: BarChart3,
+    children: [
+      { label: 'Stok Gudang', path: '/stok/gudang', icon: Warehouse },
+      { label: 'Stok Display', path: '/stok/display', icon: Store },
+      { label: 'Kedaluwarsa', path: '/stok/kedaluwarsa', icon: CalendarClock },
+    ],
+  },
   { label: 'Stok Opname', path: '/stock-opname', icon: ClipboardCheck },
   { label: 'Riwayat Aktivitas', path: '/riwayat', icon: History },
 ]
 
 export default function Sidebar({ isOpen = false, onClose }) {
   const navigate = useNavigate()
+  const location = useLocation()
   const user = getStoredUser()
+
+  const [manualMenus, setManualMenus] = useState({})
+
+  function isSubmenuOpen(item) {
+    const isRouteMatch =
+      location.pathname === item.path ||
+      location.pathname.startsWith(`${item.path}/`)
+    const entry = manualMenus[item.path]
+    if (!entry) return isRouteMatch
+    return entry.path === location.pathname ? entry.open : isRouteMatch || entry.open
+  }
+
+  function toggleSubmenu(itemPath, nextOpen) {
+    setManualMenus((prev) => ({
+      ...prev,
+      [itemPath]: { path: location.pathname, open: nextOpen },
+    }))
+  }
 
   const handleLogout = () => {
     clearAuthSession()
@@ -75,23 +117,114 @@ export default function Sidebar({ isOpen = false, onClose }) {
         </div>
 
         <nav aria-label="Menu navigasi utama" className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
-          {menuItems.map((item) => (
-            <NavLink
-              key={item.path}
-              to={item.path}
-              onClick={onClose}
-              className={({ isActive }) =>
-                `flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors duration-200 ${
-                  isActive
-                    ? 'bg-[#8A7CD9] text-white'
-                    : 'text-slate-800 hover:bg-black/10'
-                }`
-              }
-            >
-              <item.icon size={20} />
-              <span>{item.label}</span>
-            </NavLink>
-          ))}
+          {menuItems.map((item) => {
+            if (!item.children) {
+              return (
+                <NavLink
+                  key={item.path}
+                  to={item.path}
+                  onClick={onClose}
+                  className={({ isActive }) =>
+                    `flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors duration-200 ${
+                      isActive
+                        ? 'bg-[#8A7CD9] text-white'
+                        : 'text-slate-800 hover:bg-black/10'
+                    }`
+                  }
+                >
+                  <item.icon size={20} />
+                  <span>{item.label}</span>
+                </NavLink>
+              )
+            }
+
+            const isChildActive = item.children.some(
+              (sub) => location.pathname === sub.path
+            )
+            const isExactParent = !isChildActive && location.pathname === item.path
+            const menuOpen = isSubmenuOpen(item)
+            const submenuId = `submenu-${item.path.replace(/[^a-z0-9]/gi, '')}`
+
+            return (
+              <div key={item.path}>
+                <div
+                  className={`flex items-center rounded-lg transition-colors duration-200 ${
+                    isExactParent
+                      ? 'bg-[#8A7CD9] text-white'
+                      : isChildActive
+                        ? 'bg-black/10 text-slate-900 font-semibold'
+                        : 'text-slate-800 hover:bg-black/10'
+                  }`}
+                >
+                  <NavLink
+                    to={item.path}
+                    end
+                    onClick={() => {
+                      setManualMenus((prev) => ({
+                        ...prev,
+                        [item.path]: { path: item.path, open: true },
+                      }))
+                      onClose?.()
+                    }}
+                    className="flex-1 flex items-center gap-3 px-3 py-2.5 text-sm font-medium min-w-0"
+                  >
+                    <item.icon size={20} className="shrink-0" />
+                    <span className="truncate">{item.label}</span>
+                  </NavLink>
+
+                  <button
+                    type="button"
+                    onClick={() => toggleSubmenu(item.path, !menuOpen)}
+                    aria-expanded={menuOpen}
+                    aria-controls={submenuId}
+                    aria-label={
+                      menuOpen
+                        ? `Tutup submenu ${item.label}`
+                        : `Buka submenu ${item.label}`
+                    }
+                    className={`mr-1.5 p-1.5 rounded-md transition-colors ${
+                      isExactParent
+                        ? 'text-white/90 hover:bg-white/20'
+                        : 'text-slate-700 hover:bg-black/10'
+                    }`}
+                  >
+                    <ChevronDown
+                      size={16}
+                      className={`transition-transform duration-200 ${
+                        menuOpen ? 'rotate-180' : ''
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                {menuOpen && (
+                  <div
+                    id={submenuId}
+                    className="mt-1 ml-4 pl-3 border-l border-black/15 space-y-1"
+                  >
+                    {item.children.map((sub) => (
+                      <NavLink
+                        key={sub.path}
+                        to={sub.path}
+                        end={Boolean(sub.end)}
+                        onClick={onClose}
+                        className={({ isActive }) =>
+                          `flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium transition-colors duration-200 ${
+                            isActive
+                              ? 'bg-[#8A7CD9] text-white shadow-sm'
+                              : 'text-slate-800/90 hover:bg-black/10 hover:text-slate-900'
+                          }`
+                        }
+                      >
+                        <sub.icon size={16} className="shrink-0" />
+                        <span className="truncate">{sub.label}</span>
+                      </NavLink>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )
+          })}
         </nav>
 
         <div className="border-t border-black/10 px-4 py-4">

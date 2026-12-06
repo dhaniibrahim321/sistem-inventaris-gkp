@@ -130,14 +130,75 @@ async function main() {
     // Abaikan jika sudah NULL
   }
 
-  // Migrasi 7: Hapus constraint unique id_kloter di log_barang_masuk jika ada
-  try {
+  const [idxUqMasuk] = await conn.query(
+    `SELECT INDEX_NAME
+     FROM INFORMATION_SCHEMA.STATISTICS
+     WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'log_barang_masuk' AND INDEX_NAME = 'uq_masuk_kloter'`,
+    [dbName]
+  )
+  if (idxUqMasuk.length > 0) {
+    const [idxMasukKloter] = await conn.query(
+      `SELECT INDEX_NAME
+       FROM INFORMATION_SCHEMA.STATISTICS
+       WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'log_barang_masuk' AND INDEX_NAME = 'idx_masuk_kloter'`,
+      [dbName]
+    )
+    if (idxMasukKloter.length === 0) {
+      await conn.query(
+        `ALTER TABLE \`${dbName}\`.log_barang_masuk
+         ADD INDEX idx_masuk_kloter (id_kloter)`
+      )
+    }
     await conn.query(
       `ALTER TABLE \`${dbName}\`.log_barang_masuk
        DROP INDEX uq_masuk_kloter`
     )
+  }
+
+  try {
+    await conn.query(
+      `ALTER TABLE \`${dbName}\`.kloter_stok
+       MODIFY COLUMN tanggal_kedaluwarsa DATE NULL`
+    )
   } catch (e) {
-    // Abaikan jika index sudah tidak ada
+  }
+
+  const [colIdImport] = await conn.query(
+    `SELECT COLUMN_NAME
+     FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'log_barang_masuk' AND COLUMN_NAME = 'id_import'`,
+    [dbName]
+  )
+  if (colIdImport.length === 0) {
+    await conn.query(
+      `ALTER TABLE \`${dbName}\`.log_barang_masuk
+       ADD COLUMN id_import INT UNSIGNED NULL AFTER id_user,
+       ADD INDEX idx_masuk_import (id_import),
+       ADD CONSTRAINT fk_masuk_import FOREIGN KEY (id_import) REFERENCES \`${dbName}\`.log_import(id_import) ON DELETE RESTRICT`
+    )
+  }
+
+  const [idxUniqueHash] = await conn.query(
+    `SELECT INDEX_NAME
+     FROM INFORMATION_SCHEMA.STATISTICS
+     WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'log_import' AND INDEX_NAME = 'uq_import_hash'`,
+    [dbName]
+  )
+  if (idxUniqueHash.length > 0) {
+    await conn.query(`ALTER TABLE \`${dbName}\`.log_import DROP INDEX uq_import_hash`)
+  }
+
+  const [idxHashJenis] = await conn.query(
+    `SELECT INDEX_NAME
+     FROM INFORMATION_SCHEMA.STATISTICS
+     WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'log_import' AND INDEX_NAME = 'idx_import_hash_jenis'`,
+    [dbName]
+  )
+  if (idxHashJenis.length === 0) {
+    await conn.query(
+      `ALTER TABLE \`${dbName}\`.log_import
+       ADD INDEX idx_import_hash_jenis (hash_file, jenis)`
+    )
   }
 
   await conn.end()

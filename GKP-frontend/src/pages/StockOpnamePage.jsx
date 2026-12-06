@@ -32,9 +32,16 @@ function getStatus(selisih) {
   return 'lebih'
 }
 
-function hitungStokBaruOpname(gudangLama, displayLama, selisih) {
+function hitungStokBaruOpname(gudangLama, displayLama, selisih, lokasi = 'display') {
   if (selisih < 0) {
     const kekurangan = Math.abs(selisih)
+    if (lokasi === 'gudang') {
+      const potongGudang = Math.min(gudangLama, kekurangan)
+      const gudangBaru = gudangLama - potongGudang
+      const sisaKekurangan = kekurangan - potongGudang
+      const displayBaru = Math.max(0, displayLama - sisaKekurangan)
+      return { stokGudang: gudangBaru, stokDisplay: displayBaru }
+    }
     const potongDisplay = Math.min(displayLama, kekurangan)
     const displayBaru = displayLama - potongDisplay
     const sisaKekurangan = kekurangan - potongDisplay
@@ -42,6 +49,9 @@ function hitungStokBaruOpname(gudangLama, displayLama, selisih) {
     return { stokGudang: gudangBaru, stokDisplay: displayBaru }
   }
   if (selisih > 0) {
+    if (lokasi === 'gudang') {
+      return { stokGudang: gudangLama + selisih, stokDisplay: displayLama }
+    }
     return { stokGudang: gudangLama, stokDisplay: displayLama + selisih }
   }
   return { stokGudang: gudangLama, stokDisplay: displayLama }
@@ -128,9 +138,11 @@ export default function StockOpnamePage({ barang = [], setBarang, setRiwayat }) 
   // Kloter yang dipilih per baris: { [idBarang]: idKloter }
   const [pilihanKloter, setPilihanKloter] = useState({})
 
-  // Stok fisik per (barang, kloter): { 'idBarang:idKloter': '12' }
+  // Stok fisik per barang: { [idBarang]: '12' }
   const [stokFisik, setStokFisik] = useState({})
-  // Keterangan dropdown & detail catatan opsional per (barang, kloter)
+  // Lokasi penyesuaian saat ada selisih: { [idBarang]: 'display' | 'gudang' }
+  const [lokasiPenyesuaian, setLokasiPenyesuaian] = useState({})
+  // Keterangan dropdown & detail catatan opsional per barang
   const [alasanOpname, setAlasanOpname] = useState({})
   const [keteranganOpname, setKeteranganOpname] = useState({})
   const [successSummary, setSuccessSummary] = useState(null)
@@ -138,6 +150,10 @@ export default function StockOpnamePage({ barang = [], setBarang, setRiwayat }) 
   function handleFisikChange(inputKey, value) {
     setSuccessSummary(null)
     setStokFisik((prev) => ({ ...prev, [inputKey]: value }))
+  }
+
+  function handleLokasiChange(inputKey, value) {
+    setLokasiPenyesuaian((prev) => ({ ...prev, [inputKey]: value }))
   }
 
   function handleAlasanChange(inputKey, value) {
@@ -150,9 +166,9 @@ export default function StockOpnamePage({ barang = [], setBarang, setRiwayat }) 
 
   /* =========================================
      BARIS TABEL
-     Stok gudang & display dibaca langsung dari state barang pada setiap
-     render, jadi selalu real-time. Perbandingan opname: stok fisik vs
-     stok DISPLAY kloter yang dipilih.
+     Stok gudang & display dijumlahkan per barang (lintas kloter) sebagai
+     total stok sistem. Kloter hanya dipilih apabila hasil input fisik
+     memiliki selisih terhadap total stok sistem barang.
   ========================================== */
 
   const rows = useMemo(() => {
@@ -165,18 +181,33 @@ export default function StockOpnamePage({ barang = [], setBarang, setRiwayat }) 
         kloterList[0] ??
         null
 
-      const inputKey = kloter ? `${item.id}:${kloter.id}` : null
+      const inputKey = kloterList.length > 0 ? String(item.id) : null
       const rawValue = inputKey ? stokFisik[inputKey] : undefined
       const angka = rawValue === undefined || rawValue === '' ? null : Number(rawValue)
       const valid = angka !== null && Number.isInteger(angka) && angka >= 0
       const invalid = angka !== null && !valid
 
-      const gudang = kloter?.stokGudang ?? 0
-      const display = kloter?.stokDisplay ?? 0
+      const gudang =
+        kloterList.length > 0
+          ? kloterList.reduce((sum, k) => sum + Number(k.stokGudang || 0), 0)
+          : Number(item.stokGudang || 0)
+      const display =
+        kloterList.length > 0
+          ? kloterList.reduce((sum, k) => sum + Number(k.stokDisplay || 0), 0)
+          : Number(item.stokDisplay || 0)
       const totalStok = gudang + display
+      const masukAwal =
+        kloterList.length > 0
+          ? kloterList.reduce((sum, k) => sum + Number(k.jumlahAwal || 0), 0)
+          : 0
       const satuan = item.satuan || 'pcs'
       const fisik = valid ? angka : null
       const selisih = valid ? fisik - totalStok : null
+      const kloterTotal = kloter ? Number(kloter.stokGudang || 0) + Number(kloter.stokDisplay || 0) : 0
+      const kloterKurangCukup = Boolean(
+        valid && selisih < 0 && kloter && Math.abs(selisih) > kloterTotal
+      )
+      const lokasi = inputKey ? lokasiPenyesuaian[inputKey] ?? 'display' : 'display'
       const alasan = inputKey ? String(alasanOpname[inputKey] ?? '').trim() : ''
       const detail = inputKey ? String(keteranganOpname[inputKey] ?? '').trim() : ''
       const catatan = [alasan, detail].filter(Boolean).join(' — ')
@@ -188,18 +219,20 @@ export default function StockOpnamePage({ barang = [], setBarang, setRiwayat }) 
         kloter,
         inputKey,
         gudang,
-        masukAwal: kloter?.jumlahAwal ?? 0,
+        masukAwal,
         display,
         totalStok,
         fisik,
         selisih,
+        lokasi,
+        kloterKurangCukup,
         catatan,
         status: valid ? getStatus(selisih) : null,
         hasInput: valid,
         invalid,
       }
     })
-  }, [barangAktif, pilihanKloter, stokFisik, alasanOpname, keteranganOpname])
+  }, [barangAktif, pilihanKloter, stokFisik, lokasiPenyesuaian, alasanOpname, keteranganOpname])
 
   const filteredRows = useMemo(() => {
     return rows.filter((row) => {
@@ -224,6 +257,17 @@ export default function StockOpnamePage({ barang = [], setBarang, setRiwayat }) 
     if (jumlahDiisi === 0) return
 
     const rowsDiisi = rows.filter((row) => row.hasInput)
+    const kloterTidakCukup = rowsDiisi.find((row) => row.kloterKurangCukup)
+    if (kloterTidakCukup) {
+      const totalKloter =
+        Number(kloterTidakCukup.kloter.stokGudang || 0) +
+        Number(kloterTidakCukup.kloter.stokDisplay || 0)
+      setErrorSubmit(
+        `Stok Kloter ${kloterTidakCukup.kloter.nomor} untuk "${kloterTidakCukup.nama}" hanya ${totalKloter} ${kloterTidakCukup.satuan}, tidak cukup untuk selisih ${kloterTidakCukup.selisih}. Silakan pilih kloter lain.`
+      )
+      return
+    }
+
     setSubmitting(true)
     setErrorSubmit('')
 
@@ -233,6 +277,8 @@ export default function StockOpnamePage({ barang = [], setBarang, setRiwayat }) 
         items: rowsDiisi.map((row) => ({
           id_kloter: Number(row.kloter.id),
           stok_fisik: Number(row.fisik),
+          stok_sistem_total: Number(row.totalStok),
+          target_lokasi: row.lokasi,
           catatan: row.catatan ? String(row.catatan).trim() : null,
         })),
       }
@@ -251,7 +297,12 @@ export default function StockOpnamePage({ barang = [], setBarang, setRiwayat }) 
       setBarang((prev) => {
         let next = prev
         rowsDiisi.forEach((row) => {
-          const hasil = hitungStokBaruOpname(row.gudang, row.display, row.selisih)
+          const hasil = hitungStokBaruOpname(
+            row.kloter.stokGudang,
+            row.kloter.stokDisplay,
+            row.selisih,
+            row.lokasi
+          )
           next = setStokKloter(next, row.id, row.kloter.id, hasil)
         })
         return next
@@ -276,7 +327,7 @@ export default function StockOpnamePage({ barang = [], setBarang, setRiwayat }) 
               kloter: row.kloter.nomor,
               keterangan:
                 `Kloter ${row.kloter.nomor}: total stok sistem ${row.totalStok} → stok fisik ${row.fisik}. ` +
-                `Selisih opname: ${tandaSelisih} ${satuan} (${row.status}). ` +
+                `Selisih opname: ${tandaSelisih} ${satuan} (${row.status}${row.selisih !== 0 ? ` — ke ${row.lokasi === 'gudang' ? 'Gudang' : 'Display'}` : ''}). ` +
                 `Tanggal opname: ${tanggal}.` +
                 (row.catatan ? ` Keterangan: ${row.catatan}` : ''),
             })
@@ -295,6 +346,11 @@ export default function StockOpnamePage({ barang = [], setBarang, setRiwayat }) 
 
     // Hapus hanya isian yang baru disimpan.
     setStokFisik((prev) => {
+      const sisa = { ...prev }
+      rowsDiisi.forEach((row) => delete sisa[row.inputKey])
+      return sisa
+    })
+    setLokasiPenyesuaian((prev) => {
       const sisa = { ...prev }
       rowsDiisi.forEach((row) => delete sisa[row.inputKey])
       return sisa
@@ -348,7 +404,13 @@ export default function StockOpnamePage({ barang = [], setBarang, setRiwayat }) 
         r.nama || '',
         r.varian || '-',
         r.brand || '-',
-        r.kloter ? `Kloter ${r.kloter.nomor}` : '-',
+        r.kloterList.length === 0
+          ? '-'
+          : r.hasInput && r.selisih === 0
+          ? 'Klop'
+          : r.hasInput && r.selisih !== 0 && r.kloter
+          ? `Kloter ${r.kloter.nomor}`
+          : '-',
         r.gudang ?? 0,
         r.display ?? 0,
         r.totalStok ?? (r.gudang ?? 0) + (r.display ?? 0),
@@ -471,28 +533,53 @@ export default function StockOpnamePage({ barang = [], setBarang, setRiwayat }) 
     {
       key: 'kloter',
       label: 'Kloter',
-      render: (_, row) =>
-        row.kloterList.length === 0 ? (
-          <span className="text-xs text-slate-400">Belum ada kloter</span>
-        ) : (
-          <select
-            value={String(row.kloter.id)}
-            onChange={(e) =>
-              setPilihanKloter((prev) => ({
-                ...prev,
-                [row.id]: e.target.value,
-              }))
-            }
-            aria-label={`Pilih kloter ${row.nama}`}
-            className={`rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-700 ${focusClass}`}
-          >
-            {row.kloterList.map((k) => (
-              <option key={k.id} value={String(k.id)}>
-                Kloter {k.nomor}
-              </option>
-            ))}
-          </select>
-        ),
+      render: (_, row) => {
+        if (row.kloterList.length === 0) {
+          return <span className="text-xs text-slate-400">Belum ada kloter</span>
+        }
+        if (!row.hasInput) {
+          return (
+            <span className="text-xs text-slate-400">
+              Otomatis jika ada selisih
+            </span>
+          )
+        }
+        if (row.selisih === 0) {
+          return (
+            <span className="text-xs font-medium text-emerald-600">
+              Klop (tanpa pilih kloter)
+            </span>
+          )
+        }
+        return (
+          <div className="space-y-1">
+            <select
+              value={String(row.kloter.id)}
+              onChange={(e) =>
+                setPilihanKloter((prev) => ({
+                  ...prev,
+                  [row.id]: e.target.value,
+                }))
+              }
+              aria-label={`Pilih kloter ${row.nama}`}
+              className={`rounded-lg border bg-white px-2.5 py-1.5 text-sm text-slate-700 ${focusClass} ${
+                row.kloterKurangCukup ? 'border-red-500' : 'border-slate-300'
+              }`}
+            >
+              {row.kloterList.map((k) => (
+                <option key={k.id} value={String(k.id)}>
+                  Kloter {k.nomor} (G:{k.stokGudang}, D:{k.stokDisplay})
+                </option>
+              ))}
+            </select>
+            {row.kloterKurangCukup && (
+              <p className="text-[11px] text-red-600">
+                Stok kloter kurang dari selisih ({row.selisih}). Pilih kloter lain.
+              </p>
+            )}
+          </div>
+        )
+      },
     },
     {
       key: 'gudang',
@@ -537,20 +624,52 @@ export default function StockOpnamePage({ barang = [], setBarang, setRiwayat }) 
       key: 'fisik',
       label: 'Stok Fisik',
       render: (_, row) => (
-        <input
-          type="number"
-          min="0"
-          step="1"
-          value={row.inputKey ? stokFisik[row.inputKey] ?? '' : ''}
-          onChange={(e) => handleFisikChange(row.inputKey, e.target.value)}
-          placeholder="0"
-          disabled={!row.kloter}
-          aria-label={`Stok fisik ${row.nama}`}
-          aria-invalid={row.invalid}
-          className={`w-24 px-2.5 py-1.5 rounded-lg border text-sm disabled:bg-slate-100 disabled:cursor-not-allowed ${focusClass} ${
-            row.invalid ? 'border-red-500' : 'border-slate-300'
-          }`}
-        />
+        <div className="flex items-center gap-2">
+          <input
+            type="number"
+            min="0"
+            step="1"
+            value={row.inputKey ? stokFisik[row.inputKey] ?? '' : ''}
+            onChange={(e) => handleFisikChange(row.inputKey, e.target.value)}
+            placeholder="0"
+            disabled={!row.kloter}
+            aria-label={`Stok fisik ${row.nama}`}
+            aria-invalid={row.invalid}
+            className={`w-20 px-2.5 py-1.5 rounded-lg border text-sm disabled:bg-slate-100 disabled:cursor-not-allowed ${focusClass} ${
+              row.invalid ? 'border-red-500' : 'border-slate-300'
+            }`}
+          />
+          {row.hasInput && row.selisih !== 0 && (
+            <div
+              className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs"
+              role="group"
+              aria-label={`Lokasi penyesuaian ${row.nama}`}
+            >
+              <button
+                type="button"
+                onClick={() => handleLokasiChange(row.inputKey, 'gudang')}
+                className={`px-2 py-1 rounded-md font-medium transition ${
+                  row.lokasi === 'gudang'
+                    ? 'bg-[#8A7CD9] text-white shadow-sm'
+                    : 'text-slate-600 hover:bg-slate-100'
+                }`}
+              >
+                Gudang
+              </button>
+              <button
+                type="button"
+                onClick={() => handleLokasiChange(row.inputKey, 'display')}
+                className={`px-2 py-1 rounded-md font-medium transition ${
+                  row.lokasi === 'display'
+                    ? 'bg-[#8A7CD9] text-white shadow-sm'
+                    : 'text-slate-600 hover:bg-slate-100'
+                }`}
+              >
+                Display
+              </button>
+            </div>
+          )}
+        </div>
       ),
     },
     {
@@ -630,8 +749,8 @@ export default function StockOpnamePage({ barang = [], setBarang, setRiwayat }) 
         <div>
           <h1 className="text-2xl font-bold text-gray-800">Stok Opname</h1>
           <p className="text-sm text-slate-500 mt-0.5">
-            Hitung total stok fisik (gudang + display) dan bandingkan dengan
-            total stok sistem, per kloter.
+            Hitung total stok fisik (gudang + display) per barang. Kloter hanya
+            dipilih apabila terdapat selisih.
           </p>
         </div>
         <Button
@@ -655,7 +774,7 @@ export default function StockOpnamePage({ barang = [], setBarang, setRiwayat }) 
         <div className="flex items-start gap-2 rounded-lg bg-emerald-50 text-emerald-700 px-4 py-3 text-sm">
           <CheckCircle2 size={18} className="shrink-0 mt-0.5" />
           <p>
-            Hasil opname untuk {successSummary.total} kloter berhasil disimpan
+            Hasil opname untuk {successSummary.total} barang berhasil disimpan
             &mdash; {successSummary.sesuai} sesuai, {successSummary.kurang}{' '}
             kurang, {successSummary.lebih} lebih. Total stok sistem telah
             disesuaikan dengan hasil hitung fisik.

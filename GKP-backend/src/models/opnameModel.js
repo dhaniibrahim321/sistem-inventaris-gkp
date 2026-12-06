@@ -35,10 +35,10 @@ async function simpan({ tanggal, items, idUser }) {
   return withTransaction(async (conn) => {
     const ids = items.map((i) => i.id_kloter).sort((a, b) => a - b) // urut tetap -> hindari deadlock
     const [kloter] = await conn.query(
-      `SELECT k.id_kloter, k.stok_gudang, k.stok_display, b.sku, b.nama_barang, b.varian, b.brand
+      `SELECT k.id_kloter, k.id_barang, k.stok_gudang, k.stok_display, b.sku, b.nama_barang, b.varian, b.brand
        FROM kloter_stok k
        JOIN barang b ON b.id_barang = k.id_barang
-       WHERE k.id_kloter IN (?)
+       WHERE k.id_kloter IN (?) AND k.is_deleted = 0
        ORDER BY k.id_kloter FOR UPDATE`,
       [ids]
     )
@@ -48,13 +48,38 @@ async function simpan({ tanggal, items, idUser }) {
       throw new AppError(`Kloter tidak ditemukan: ${hilang.join(', ')}.`, 404)
     }
 
+    const barangIds = [...new Set(kloter.map((k) => k.id_barang))].sort((a, b) => a - b)
+    const [kloterBarang] = await conn.query(
+      `SELECT id_kloter, id_barang, stok_gudang, stok_display
+       FROM kloter_stok
+       WHERE id_barang IN (?) AND is_deleted = 0
+       ORDER BY id_kloter FOR UPDATE`,
+      [barangIds]
+    )
+    const petaTotalBarang = new Map()
+    for (const kb of kloterBarang) {
+      const prev = petaTotalBarang.get(kb.id_barang) || 0
+      petaTotalBarang.set(
+        kb.id_barang,
+        prev + Number(kb.stok_gudang || 0) + Number(kb.stok_display || 0)
+      )
+    }
+
     const idOpname = []
     for (const item of items) {
       const kRow = peta.get(item.id_kloter)
       const gudangLama = Number(kRow.stok_gudang || 0)
       const displayLama = Number(kRow.stok_display || 0)
-      const sistemTotal = gudangLama + displayLama
+      const sistemTotal = Number(
+        petaTotalBarang.get(kRow.id_barang) ?? gudangLama + displayLama
+      )
       const selisih = item.stok_fisik - sistemTotal
+      if (selisih < 0 && Math.abs(selisih) > gudangLama + displayLama) {
+        throw new AppError(
+          `Stok ${kRow.nama_barang} pada kloter terpilih (${gudangLama + displayLama}) tidak cukup untuk selisih ${selisih}. Pilih kloter lain.`,
+          400
+        )
+      }
       const catatanItem = item.catatan || item.keterangan || null
       const [res] = await conn.query(
         `INSERT INTO stok_opname
@@ -77,22 +102,40 @@ async function simpan({ tanggal, items, idUser }) {
       )
       idOpname.push(res.insertId)
 
+      const targetLokasi = item.target_lokasi === 'gudang' ? 'gudang' : 'display'
       if (selisih < 0) {
         const kekurangan = Math.abs(selisih)
-        const potongDisplay = Math.min(displayLama, kekurangan)
-        const displayBaru = displayLama - potongDisplay
-        const sisaKekurangan = kekurangan - potongDisplay
-        const gudangBaru = Math.max(0, gudangLama - sisaKekurangan)
+        let gudangBaru = gudangLama
+        let displayBaru = displayLama
+        if (targetLokasi === 'gudang') {
+          const potongGudang = Math.min(gudangLama, kekurangan)
+          gudangBaru = gudangLama - potongGudang
+          const sisaKekurangan = kekurangan - potongGudang
+          displayBaru = Math.max(0, displayLama - sisaKekurangan)
+        } else {
+          const potongDisplay = Math.min(displayLama, kekurangan)
+          displayBaru = displayLama - potongDisplay
+          const sisaKekurangan = kekurangan - potongDisplay
+          gudangBaru = Math.max(0, gudangLama - sisaKekurangan)
+        }
         await conn.query(
           'UPDATE kloter_stok SET stok_gudang = ?, stok_display = ? WHERE id_kloter = ?',
           [gudangBaru, displayBaru, item.id_kloter]
         )
       } else if (selisih > 0) {
-        const displayBaru = displayLama + selisih
-        await conn.query(
-          'UPDATE kloter_stok SET stok_display = ? WHERE id_kloter = ?',
-          [displayBaru, item.id_kloter]
-        )
+        if (targetLokasi === 'gudang') {
+          const gudangBaru = gudangLama + selisih
+          await conn.query(
+            'UPDATE kloter_stok SET stok_gudang = ? WHERE id_kloter = ?',
+            [gudangBaru, item.id_kloter]
+          )
+        } else {
+          const displayBaru = displayLama + selisih
+          await conn.query(
+            'UPDATE kloter_stok SET stok_display = ? WHERE id_kloter = ?',
+            [displayBaru, item.id_kloter]
+          )
+        }
       }
     }
 

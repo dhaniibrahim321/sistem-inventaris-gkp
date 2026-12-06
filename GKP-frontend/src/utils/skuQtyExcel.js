@@ -223,15 +223,23 @@ export async function parseSkuQtyExcel(file) {
     throw new Error('File Excel tidak memiliki sheet yang dapat dibaca.')
   }
 
+  const parsedSheets = {}
   let best = null
   for (const name of sheetNames) {
     const parsed = detectSheet(workbook, name)
-    if (!best || parsed.score > best.score) best = parsed
-  }
-
-  const parsedSheets = {}
-  for (const name of sheetNames) {
-    parsedSheets[name] = detectSheet(workbook, name)
+    parsedSheets[name] = parsed
+    const parsedValid = parsed.mapping.sku >= 0 && parsed.mapping.qty >= 0
+    const bestValid = best ? best.mapping.sku >= 0 && best.mapping.qty >= 0 : false
+    if (
+      !best ||
+      (best.isSheetScanPusat && !parsed.isSheetScanPusat && parsedValid) ||
+      (bestValid === parsedValid &&
+        best.isSheetScanPusat === parsed.isSheetScanPusat &&
+        parsed.score > best.score) ||
+      (!bestValid && parsedValid)
+    ) {
+      best = parsed
+    }
   }
 
   return {

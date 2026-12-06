@@ -32,8 +32,6 @@ export default function ImportTransferModal({ isOpen, onClose, onSuccess }) {
   const [parsing, setParsing] = useState(false)
   const [parseError, setParseError] = useState('')
   const [fileMeta, setFileMeta] = useState(null)
-  const [parsedWorkbook, setParsedWorkbook] = useState(null)
-  const [activeSheet, setActiveSheet] = useState('')
   const [extracted, setExtracted] = useState(null)
 
   const [cabang, setCabang] = useState('')
@@ -53,8 +51,6 @@ export default function ImportTransferModal({ isOpen, onClose, onSuccess }) {
     setParsing(false)
     setParseError('')
     setFileMeta(null)
-    setParsedWorkbook(null)
-    setActiveSheet('')
     setExtracted(null)
     setCabang('')
     setTanggalTransfer(todayISOString())
@@ -128,8 +124,6 @@ export default function ImportTransferModal({ isOpen, onClose, onSuccess }) {
       const sheetObj = wb.sheets[wb.activeSheetName]
       const extData = extractSkuQtyItems(sheetObj)
       setFileMeta({ name: file.name, size: file.size, hashFile: wb.hashFile })
-      setParsedWorkbook(wb)
-      setActiveSheet(wb.activeSheetName)
       setExtracted(extData)
       setFilterTab('semua')
     } catch (err) {
@@ -137,14 +131,6 @@ export default function ImportTransferModal({ isOpen, onClose, onSuccess }) {
     } finally {
       setParsing(false)
     }
-  }
-
-  function handleGantiSheet(sheetName) {
-    if (!parsedWorkbook) return
-    setActiveSheet(sheetName)
-    setExtracted(extractSkuQtyItems(parsedWorkbook.sheets[sheetName]))
-    setPreview(null)
-    setFilterTab('semua')
   }
 
   async function handleSubmit() {
@@ -345,20 +331,17 @@ export default function ImportTransferModal({ isOpen, onClose, onSuccess }) {
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
-                  {parsedWorkbook?.sheetNames?.length > 1 && (
-                    <select
-                      aria-label="Pilih sheet Excel"
-                      value={activeSheet}
-                      onChange={(e) => handleGantiSheet(e.target.value)}
-                      className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-700"
-                    >
-                      {parsedWorkbook.sheetNames.map((n) => (
-                        <option key={n} value={n}>
-                          Sheet: {n}
-                        </option>
-                      ))}
-                    </select>
-                  )}
+                  {extracted?.isSheetScanPusat ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2.5 py-1 text-xs font-semibold text-rose-700">
+                      <XCircle size={13} />
+                      Excel Scan Pusat
+                    </span>
+                  ) : extracted?.validMapping ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-800">
+                      <CheckCircle2 size={13} />
+                      Excel Scan Cabang
+                    </span>
+                  ) : null}
                   <Button type="button" size="sm" variant="outline" onClick={resetAll} disabled={submitting}>
                     <RefreshCw size={13} className="mr-1" />
                     Ganti File
@@ -380,7 +363,7 @@ export default function ImportTransferModal({ isOpen, onClose, onSuccess }) {
                 <div className="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-800">
                   <XCircle size={16} className="mt-0.5 shrink-0 text-rose-600" />
                   <p>
-                    Sheet <strong>{activeSheet}</strong> terdeteksi sebagai <strong>Sheet Scan Pusat</strong> (memiliki kolom stok pusat / scan SKU Pusat), bukan <strong>Sheet Scan Cabang (QTY FISIK CAB)</strong>. Pindahkan pilihan sheet ke sheet Scan Cabang di kanan atas atau gunakan Template.
+                    File ini terdeteksi sebagai <strong>Excel Scan Pusat</strong> (memiliki kolom stok pusat / scan SKU Pusat), bukan <strong>Excel Scan Cabang (QTY FISIK CAB)</strong>. Silakan upload file Excel Scan Cabang atau gunakan Template.
                   </p>
                 </div>
               )}

@@ -53,7 +53,11 @@ async function simpan({ tanggal, items, idUser }) {
       const kRow = peta.get(item.id_kloter)
       const gudangLama = Number(kRow.stok_gudang || 0)
       const displayLama = Number(kRow.stok_display || 0)
-      const sistemTotal = gudangLama + displayLama
+      const kloterSistemTotal = gudangLama + displayLama
+      const sistemTotal =
+        item.stok_sistem_total !== null && item.stok_sistem_total !== undefined
+          ? Number(item.stok_sistem_total)
+          : kloterSistemTotal
       const selisih = item.stok_fisik - sistemTotal
       const catatanItem = item.catatan || item.keterangan || null
       const [res] = await conn.query(

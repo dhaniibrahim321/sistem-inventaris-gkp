@@ -32,10 +32,14 @@ const simpan = asyncHandler(async (req, res) => {
   const bersih = items.map((it, i) => {
     const idKloter = requirePositiveInt(it?.id_kloter, `items[${i}].id_kloter`)
     const fisik = requireNonNegativeInt(it?.stok_fisik, `items[${i}].stok_fisik`)
+    const stokSistemTotal =
+      it?.stok_sistem_total !== undefined && it?.stok_sistem_total !== null
+        ? requireNonNegativeInt(it.stok_sistem_total, `items[${i}].stok_sistem_total`)
+        : null
     const catatan = it?.catatan ? String(it.catatan).slice(0, 500) : null
     if (dilihat.has(idKloter)) throw new AppError(`Kloter ${idKloter} muncul lebih dari sekali.`, 400)
     dilihat.add(idKloter)
-    return { id_kloter: idKloter, stok_fisik: fisik, catatan }
+    return { id_kloter: idKloter, stok_fisik: fisik, stok_sistem_total: stokSistemTotal, catatan }
   })
 
   const data = await model.simpan({ tanggal, items: bersih, idUser: req.user.id_user })

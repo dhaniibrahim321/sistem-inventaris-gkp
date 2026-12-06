@@ -1,16 +1,50 @@
 import { useEffect, useMemo, useState } from 'react'
-import { CheckCircle2, ClipboardCheck, Info } from 'lucide-react'
+import { CheckCircle2, ClipboardCheck, Info, Download, Search, X } from 'lucide-react'
 import { Button, Input, Card, Badge, Table } from '../components/common'
 import * as opnameService from '../services/opnameService'
-import { setStokDisplayHasilOpname } from '../services/barangService'
+import { setStokKloter } from '../services/barangService'
 import { buatEntriRiwayat, tambahRiwayat } from '../services/riwayatService'
 import { todayISOString } from '../utils/dateHelpers'
 import { getKloterList } from '../utils/kloterHelpers'
+import { cocokPencarian } from '../utils/brandHelpers'
+
+function cocokFilterTeks(nilaiField, kataKunci) {
+  const cleaned = String(kataKunci ?? '').trim().toLowerCase()
+  if (!cleaned) return true
+  const teksField = String(nilaiField ?? '').toLowerCase()
+  return cleaned
+    .split(/\s+/)
+    .filter(Boolean)
+    .every((term) => teksField.includes(term))
+}
+
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+}
 
 function getStatus(selisih) {
   if (selisih === 0) return 'sesuai'
   if (selisih < 0) return 'kurang'
   return 'lebih'
+}
+
+function hitungStokBaruOpname(gudangLama, displayLama, selisih) {
+  if (selisih < 0) {
+    const kekurangan = Math.abs(selisih)
+    const potongDisplay = Math.min(displayLama, kekurangan)
+    const displayBaru = displayLama - potongDisplay
+    const sisaKekurangan = kekurangan - potongDisplay
+    const gudangBaru = Math.max(0, gudangLama - sisaKekurangan)
+    return { stokGudang: gudangBaru, stokDisplay: displayBaru }
+  }
+  if (selisih > 0) {
+    return { stokGudang: gudangLama, stokDisplay: displayLama + selisih }
+  }
+  return { stokGudang: gudangLama, stokDisplay: displayLama }
 }
 
 const statusBadge = {
@@ -28,6 +62,16 @@ const rowClass = {
 const focusClass =
   'focus:outline-none focus:ring-2 focus:ring-[#8A7CD9] focus:border-[#8A7CD9]'
 
+const OPSI_KETERANGAN_OPNAME = [
+  'Terjual',
+  'Retur Pembeli',
+  'Hilang',
+  'Rusak / Pecah',
+  'Tester / Hadiah',
+  'Salah Catat',
+  'Lainnya',
+]
+
 export default function StockOpnamePage({ barang = [], setBarang, setRiwayat }) {
   const [dbBarang, setDbBarang] = useState(null)
   const [loading, setLoading] = useState(false)
@@ -43,10 +87,12 @@ export default function StockOpnamePage({ barang = [], setBarang, setRiwayat }) 
           id: b.id_barang,
           sku: b.sku,
           nama: b.nama_barang,
-          kategori: b.kategori,
+          varian: b.varian || '',
+          brand: b.brand || '',
+          satuan: b.satuan || 'pcs',
           stokGudang: Number(b.stok_gudang || 0),
           stokDisplay: Number(b.stok_display || 0),
-          totalStok: Number(b.total_stok || 0),
+          totalStok: Number(b.total || b.total_stok || 0),
           kloter: (b.kloter || []).map((k) => ({
             id: k.id_kloter,
             nomor: String(k.nama_kloter || '').replace(/[^0-9]/g, '') || k.nama_kloter || 1,
@@ -74,16 +120,32 @@ export default function StockOpnamePage({ barang = [], setBarang, setRiwayat }) 
 
   const [tanggal, setTanggal] = useState(todayISOString())
 
+  // Filter tabel opname: SKU/Nama, Brand, dan Varian
+  const [searchSku, setSearchSku] = useState('')
+  const [brandFilter, setBrandFilter] = useState('')
+  const [varianFilter, setVarianFilter] = useState('')
+
   // Kloter yang dipilih per baris: { [idBarang]: idKloter }
   const [pilihanKloter, setPilihanKloter] = useState({})
 
   // Stok fisik per (barang, kloter): { 'idBarang:idKloter': '12' }
   const [stokFisik, setStokFisik] = useState({})
+  // Keterangan dropdown & detail catatan opsional per (barang, kloter)
+  const [alasanOpname, setAlasanOpname] = useState({})
+  const [keteranganOpname, setKeteranganOpname] = useState({})
   const [successSummary, setSuccessSummary] = useState(null)
 
   function handleFisikChange(inputKey, value) {
     setSuccessSummary(null)
     setStokFisik((prev) => ({ ...prev, [inputKey]: value }))
+  }
+
+  function handleAlasanChange(inputKey, value) {
+    setAlasanOpname((prev) => ({ ...prev, [inputKey]: value }))
+  }
+
+  function handleKeteranganChange(inputKey, value) {
+    setKeteranganOpname((prev) => ({ ...prev, [inputKey]: value }))
   }
 
   /* =========================================
@@ -109,26 +171,48 @@ export default function StockOpnamePage({ barang = [], setBarang, setRiwayat }) 
       const valid = angka !== null && Number.isInteger(angka) && angka >= 0
       const invalid = angka !== null && !valid
 
+      const gudang = kloter?.stokGudang ?? 0
       const display = kloter?.stokDisplay ?? 0
+      const totalStok = gudang + display
+      const satuan = item.satuan || 'pcs'
       const fisik = valid ? angka : null
-      const selisih = valid ? fisik - display : null
+      const selisih = valid ? fisik - totalStok : null
+      const alasan = inputKey ? String(alasanOpname[inputKey] ?? '').trim() : ''
+      const detail = inputKey ? String(keteranganOpname[inputKey] ?? '').trim() : ''
+      const catatan = [alasan, detail].filter(Boolean).join(' — ')
 
       return {
         ...item,
+        satuan,
         kloterList,
         kloter,
         inputKey,
-        gudang: kloter?.stokGudang ?? 0,
+        gudang,
         masukAwal: kloter?.jumlahAwal ?? 0,
         display,
+        totalStok,
         fisik,
         selisih,
+        catatan,
         status: valid ? getStatus(selisih) : null,
         hasInput: valid,
         invalid,
       }
     })
-  }, [barangAktif, pilihanKloter, stokFisik])
+  }, [barangAktif, pilihanKloter, stokFisik, alasanOpname, keteranganOpname])
+
+  const filteredRows = useMemo(() => {
+    return rows.filter((row) => {
+      const matchSku = cocokPencarian(row, searchSku)
+      const matchBrand = cocokFilterTeks(row.brand, brandFilter)
+      const matchVarian = cocokFilterTeks(row.varian, varianFilter)
+      return matchSku && matchBrand && matchVarian
+    })
+  }, [rows, searchSku, brandFilter, varianFilter])
+
+  const filterAktif = Boolean(
+    searchSku.trim() || brandFilter.trim() || varianFilter.trim()
+  )
 
   const jumlahDiisi = rows.filter((r) => r.hasInput).length
   const jumlahSesuai = rows.filter((r) => r.status === 'sesuai').length
@@ -149,13 +233,16 @@ export default function StockOpnamePage({ barang = [], setBarang, setRiwayat }) 
         items: rowsDiisi.map((row) => ({
           id_kloter: Number(row.kloter.id),
           stok_fisik: Number(row.fisik),
+          catatan: row.catatan ? String(row.catatan).trim() : null,
         })),
       }
       await opnameService.simpanOpname(payload)
       await muatDataOpname()
     } catch (err) {
-      console.warn('Backend simpan opname error, fallback lokal:', err.message)
-      setErrorSubmit(err.message)
+      const msg = err.response?.data?.message || err.message || 'Gagal menyimpan stok opname.'
+      setErrorSubmit(msg)
+      setSubmitting(false)
+      return
     } finally {
       setSubmitting(false)
     }
@@ -164,7 +251,8 @@ export default function StockOpnamePage({ barang = [], setBarang, setRiwayat }) 
       setBarang((prev) => {
         let next = prev
         rowsDiisi.forEach((row) => {
-          next = setStokDisplayHasilOpname(next, row.id, row.kloter.id, row.fisik)
+          const hasil = hitungStokBaruOpname(row.gudang, row.display, row.selisih)
+          next = setStokKloter(next, row.id, row.kloter.id, hasil)
         })
         return next
       })
@@ -176,19 +264,21 @@ export default function StockOpnamePage({ barang = [], setBarang, setRiwayat }) 
         rowsDiisi.forEach((row) => {
           const satuan = row.satuan || 'pcs'
           const tandaSelisih = row.selisih > 0 ? `+${row.selisih}` : row.selisih
+          const namaLog = row.varian ? `${row.nama} (${row.varian})` : row.nama
 
           next = tambahRiwayat(
             next,
             buatEntriRiwayat({
               jenis: 'opname',
               sku: row.sku,
-              nama: row.nama,
+              nama: namaLog,
               tanggalTransaksi: tanggal,
               kloter: row.kloter.nomor,
               keterangan:
-                `Kloter ${row.kloter.nomor}: stok display sistem ${row.display} → stok fisik ${row.fisik}. ` +
+                `Kloter ${row.kloter.nomor}: total stok sistem ${row.totalStok} → stok fisik ${row.fisik}. ` +
                 `Selisih opname: ${tandaSelisih} ${satuan} (${row.status}). ` +
-                `Tanggal opname: ${tanggal}.`,
+                `Tanggal opname: ${tanggal}.` +
+                (row.catatan ? ` Keterangan: ${row.catatan}` : ''),
             })
           )
         })
@@ -209,12 +299,144 @@ export default function StockOpnamePage({ barang = [], setBarang, setRiwayat }) 
       rowsDiisi.forEach((row) => delete sisa[row.inputKey])
       return sisa
     })
+    setAlasanOpname((prev) => {
+      const sisa = { ...prev }
+      rowsDiisi.forEach((row) => delete sisa[row.inputKey])
+      return sisa
+    })
+    setKeteranganOpname((prev) => {
+      const sisa = { ...prev }
+      rowsDiisi.forEach((row) => delete sisa[row.inputKey])
+      return sisa
+    })
+  }
+
+  function handleDownloadExcel() {
+    if (filteredRows.length === 0) {
+      alert('Tidak ada data yang sesuai filter untuk diunduh.')
+      return
+    }
+
+    const headers = [
+      'No',
+      'SKU',
+      'Nama Barang',
+      'Varian',
+      'Brand',
+      'Kloter',
+      'Stok Gudang (Sistem)',
+      'Stok Display (Sistem)',
+      'Total Stok',
+      'Stok Fisik',
+      'Jumlah Selisih',
+      'Status',
+      'Keterangan',
+    ]
+
+    const dataRows = filteredRows.map((r, idx) => {
+      const statusText =
+        r.status === 'sesuai'
+          ? 'Sesuai'
+          : r.status === 'kurang'
+          ? 'Kurang'
+          : r.status === 'lebih'
+          ? 'Lebih'
+          : '-'
+      return [
+        idx + 1,
+        r.sku || '',
+        r.nama || '',
+        r.varian || '-',
+        r.brand || '-',
+        r.kloter ? `Kloter ${r.kloter.nomor}` : '-',
+        r.gudang ?? 0,
+        r.display ?? 0,
+        r.totalStok ?? (r.gudang ?? 0) + (r.display ?? 0),
+        r.fisik !== null ? r.fisik : '-',
+        r.selisih !== null ? (r.selisih > 0 ? `+${r.selisih}` : r.selisih) : '-',
+        statusText,
+        r.catatan || '-',
+      ]
+    })
+
+    const infoFilter = [
+      searchSku.trim() ? `SKU/Nama: "${searchSku.trim()}"` : null,
+      brandFilter.trim() ? `Brand: "${brandFilter.trim()}"` : null,
+      varianFilter.trim() ? `Varian: "${varianFilter.trim()}"` : null,
+    ]
+      .filter(Boolean)
+      .join(' | ')
+
+    const tableHtml = `
+      <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+      <head>
+        <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+        <!--[if gte mso 9]>
+        <xml>
+          <x:ExcelWorkbook>
+            <x:ExcelWorksheets>
+              <x:ExcelWorksheet>
+                <x:Name>Hasil Stok Opname</x:Name>
+                <x:WorksheetOptions><x:DisplayGridlines/></x:WorksheetOptions>
+              </x:ExcelWorksheet>
+            </x:ExcelWorksheets>
+          </x:ExcelWorkbook>
+        </xml>
+        <![endif]-->
+        <style>
+          th { background-color: #8A7CD9; color: #ffffff; padding: 8px; font-weight: bold; border: 1px solid #cccccc; text-align: left; }
+          td { padding: 6px; border: 1px solid #cccccc; }
+        </style>
+      </head>
+      <body>
+        <h2>LAPORAN HASIL STOK OPNAME GUDANG & DISPLAY</h2>
+        <p>Tanggal Opname: <b>${escapeHtml(tanggal)}</b> | Waktu Unduh: ${escapeHtml(new Date().toLocaleString('id-ID'))}${infoFilter ? ` | Filter: <b>${escapeHtml(infoFilter)}</b>` : ''}</p>
+        <table border="1">
+          <thead>
+            <tr>
+              ${headers.map((h) => `<th>${escapeHtml(h)}</th>`).join('')}
+            </tr>
+          </thead>
+          <tbody>
+            ${dataRows
+              .map(
+                (row) =>
+                  `<tr>${row
+                    .map((val) => `<td>${escapeHtml(val)}</td>`)
+                    .join('')}</tr>`
+              )
+              .join('')}
+          </tbody>
+        </table>
+      </body>
+      </html>
+    `
+
+    const brandSlug = brandFilter
+      .trim()
+      .replace(/[^a-zA-Z0-9_-]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+    const namaFile = brandSlug
+      ? `Laporan_Stok_Opname_${brandSlug}_${tanggal}.xls`
+      : `Laporan_Stok_Opname_${tanggal}.xls`
+
+    const blob = new Blob([tableHtml], {
+      type: 'application/vnd.ms-excel;charset=utf-8',
+    })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = namaFile
+    document.body.appendChild(a)
+    a.click()
+    document.body.removeChild(a)
+    URL.revokeObjectURL(url)
   }
 
   /* =========================================
      KOLOM
-     No | SKU | Nama Barang | Kategori | Kloter | Stok Gudang (Sistem) |
-     Stok Display | Stok Fisik | Selisih | Status
+     No | SKU | Nama Barang | Varian | Brand | Kloter | Stok Gudang (Sistem) |
+     Stok Display | Total Stok | Stok Fisik | Selisih | Status | Keterangan
   ========================================== */
 
   const columns = [
@@ -224,10 +446,26 @@ export default function StockOpnamePage({ barang = [], setBarang, setRiwayat }) 
       render: (_, __, index) => index + 1,
     },
     { key: 'sku', label: 'SKU' },
-    { key: 'nama', label: 'Nama Barang' },
     {
-      key: 'kategori',
-      label: 'Kategori',
+      key: 'nama',
+      label: 'Nama Barang',
+      render: (_, row) => (
+        <p className="font-medium text-slate-800">{row.nama}</p>
+      ),
+    },
+    {
+      key: 'varian',
+      label: 'Varian',
+      render: (value) =>
+        value ? (
+          <Badge variant="purple">{value}</Badge>
+        ) : (
+          <span className="text-slate-400 text-xs">-</span>
+        ),
+    },
+    {
+      key: 'brand',
+      label: 'Brand',
       render: (value) => <Badge variant="default">{value || '-'}</Badge>,
     },
     {
@@ -284,6 +522,18 @@ export default function StockOpnamePage({ barang = [], setBarang, setRiwayat }) 
         ),
     },
     {
+      key: 'totalStok',
+      label: 'Total Stok',
+      render: (_, row) =>
+        row.kloter ? (
+          <span className="font-semibold text-slate-800">
+            {row.totalStok} {row.satuan}
+          </span>
+        ) : (
+          <span className="text-slate-300">-</span>
+        ),
+    },
+    {
       key: 'fisik',
       label: 'Stok Fisik',
       render: (_, row) => (
@@ -333,17 +583,73 @@ export default function StockOpnamePage({ barang = [], setBarang, setRiwayat }) 
           <span className="text-slate-300">-</span>
         ),
     },
+    {
+      key: 'catatan',
+      label: 'Keterangan',
+      render: (_, row) => {
+        const alasan = row.inputKey ? alasanOpname[row.inputKey] ?? '' : ''
+        const detail = row.inputKey ? keteranganOpname[row.inputKey] ?? '' : ''
+        return (
+          <div className="space-y-1.5 min-w-[190px]">
+            <select
+              value={alasan}
+              onChange={(e) => handleAlasanChange(row.inputKey, e.target.value)}
+              disabled={!row.kloter}
+              aria-label={`Pilih keterangan ${row.nama}`}
+              className={`w-full px-2.5 py-1.5 rounded-lg border text-sm bg-white disabled:bg-slate-100 disabled:cursor-not-allowed ${focusClass} border-slate-300`}
+            >
+              <option value="">-- Pilih Keterangan --</option>
+              {OPSI_KETERANGAN_OPNAME.map((opsi) => (
+                <option key={opsi} value={opsi}>
+                  {opsi}
+                </option>
+              ))}
+            </select>
+            <input
+              type="text"
+              value={detail}
+              onChange={(e) => handleKeteranganChange(row.inputKey, e.target.value)}
+              placeholder={
+                alasan === 'Lainnya'
+                  ? 'Tulis keterangan...'
+                  : 'Detail / no. nota (opsional)...'
+              }
+              disabled={!row.kloter}
+              aria-label={`Catatan tambahan ${row.nama}`}
+              className={`w-full px-2.5 py-1 rounded-lg border text-xs disabled:bg-slate-100 disabled:cursor-not-allowed ${focusClass} border-slate-300`}
+            />
+          </div>
+        )
+      },
+    },
   ]
 
   return (
     <div className="space-y-6">
-      <header>
-        <h1 className="text-2xl font-bold text-gray-800">Stok Opname</h1>
-        <p className="text-sm text-slate-500 mt-0.5">
-          Hitung stok fisik di display dan bandingkan dengan stok display
-          sistem, per kloter.
-        </p>
+      <header className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-gray-800">Stok Opname</h1>
+          <p className="text-sm text-slate-500 mt-0.5">
+            Hitung total stok fisik (gudang + display) dan bandingkan dengan
+            total stok sistem, per kloter.
+          </p>
+        </div>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={handleDownloadExcel}
+          className="border-[#8A7CD9] text-[#5B528D] hover:bg-[#8A7CD9]/10"
+        >
+          <Download size={16} className="mr-1.5" />
+          Unduh Hasil Excel
+        </Button>
       </header>
+
+      {errorSubmit && (
+        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          {errorSubmit}
+        </div>
+      )}
 
       {successSummary && (
         <div className="flex items-start gap-2 rounded-lg bg-emerald-50 text-emerald-700 px-4 py-3 text-sm">
@@ -351,13 +657,13 @@ export default function StockOpnamePage({ barang = [], setBarang, setRiwayat }) 
           <p>
             Hasil opname untuk {successSummary.total} kloter berhasil disimpan
             &mdash; {successSummary.sesuai} sesuai, {successSummary.kurang}{' '}
-            kurang, {successSummary.lebih} lebih. Stok display sistem telah
+            kurang, {successSummary.lebih} lebih. Total stok sistem telah
             disesuaikan dengan hasil hitung fisik.
           </p>
         </div>
       )}
 
-      {barang.length === 0 ? (
+      {barangAktif.length === 0 && !loading ? (
         <section className="bg-white rounded-xl border border-slate-200 shadow-sm p-10 text-center text-sm text-slate-400">
           Belum ada data barang. Tambahkan barang lewat halaman Kelola Data
           Barang terlebih dahulu.
@@ -379,9 +685,133 @@ export default function StockOpnamePage({ barang = [], setBarang, setRiwayat }) 
 
                 <p className="flex items-start gap-2 text-xs text-slate-500 max-w-md pb-2">
                   <Info size={14} className="mt-0.5 shrink-0" />
-                  Stok gudang tampil sebagai acuan dan selalu terbaru. Selisih
-                  dihitung dari stok fisik dikurangi stok display.
+                  Total stok sistem adalah gabungan stok gudang dan stok display.
+                  Selisih dihitung dari stok fisik dikurangi total stok sistem.
                 </p>
+              </div>
+            </Card>
+          </section>
+
+          <section aria-label="Pencarian dan filter stok opname">
+            <Card>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label
+                    htmlFor="opname-filter-sku"
+                    className="block text-xs font-medium text-slate-600 mb-1"
+                  >
+                    Filter SKU / Nama Barang
+                  </label>
+                  <div className="relative">
+                    <Search
+                      size={15}
+                      className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+                    />
+                    <input
+                      id="opname-filter-sku"
+                      type="text"
+                      value={searchSku}
+                      onChange={(e) => setSearchSku(e.target.value)}
+                      placeholder="Cari SKU atau nama barang..."
+                      className={`w-full pl-9 pr-8 py-2 rounded-lg border border-slate-300 text-sm bg-white ${focusClass}`}
+                    />
+                    {searchSku && (
+                      <button
+                        type="button"
+                        onClick={() => setSearchSku('')}
+                        aria-label="Hapus filter SKU atau nama barang"
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                      >
+                        <X size={14} />
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="opname-filter-brand"
+                    className="block text-xs font-medium text-slate-600 mb-1"
+                  >
+                    Filter Brand
+                  </label>
+                  <div className="relative">
+                    <Search
+                      size={15}
+                      className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+                    />
+                    <input
+                      id="opname-filter-brand"
+                      type="text"
+                      value={brandFilter}
+                      onChange={(e) => setBrandFilter(e.target.value)}
+                      placeholder="Ketik nama brand..."
+                      className={`w-full pl-9 pr-8 py-2 rounded-lg border border-slate-300 text-sm bg-white ${focusClass}`}
+                    />
+                    {brandFilter && (
+                      <button
+                        type="button"
+                        onClick={() => setBrandFilter('')}
+                        aria-label="Hapus filter brand"
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                      >
+                        <X size={14} />
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="opname-filter-varian"
+                    className="block text-xs font-medium text-slate-600 mb-1"
+                  >
+                    Filter Varian
+                  </label>
+                  <div className="relative">
+                    <Search
+                      size={15}
+                      className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+                    />
+                    <input
+                      id="opname-filter-varian"
+                      type="text"
+                      value={varianFilter}
+                      onChange={(e) => setVarianFilter(e.target.value)}
+                      placeholder="Ketik varian produk..."
+                      className={`w-full pl-9 pr-8 py-2 rounded-lg border border-slate-300 text-sm bg-white ${focusClass}`}
+                    />
+                    {varianFilter && (
+                      <button
+                        type="button"
+                        onClick={() => setVarianFilter('')}
+                        aria-label="Hapus filter varian"
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                      >
+                        <X size={14} />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+                <span>
+                  Menampilkan {filteredRows.length} dari {rows.length} barang
+                </span>
+                {filterAktif && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchSku('')
+                      setBrandFilter('')
+                      setVarianFilter('')
+                    }}
+                    className="font-medium text-[#5B528D] hover:underline"
+                  >
+                    Reset Filter
+                  </button>
+                )}
               </div>
             </Card>
           </section>
@@ -389,7 +819,7 @@ export default function StockOpnamePage({ barang = [], setBarang, setRiwayat }) 
           <section aria-label="Tabel hitung stok fisik">
             <Table
               columns={columns}
-              data={rows}
+              data={filteredRows}
               rowClassName={(row) => (row.hasInput ? rowClass[row.status] : '')}
             />
           </section>
@@ -409,9 +839,9 @@ export default function StockOpnamePage({ barang = [], setBarang, setRiwayat }) 
                 {jumlahLebih} lebih
               </span>
             </div>
-            <Button type="submit" disabled={jumlahDiisi === 0}>
+            <Button type="submit" disabled={jumlahDiisi === 0 || submitting}>
               <ClipboardCheck size={16} className="mr-1.5" />
-              Simpan Hasil Opname
+              {submitting ? 'Menyimpan...' : 'Simpan Hasil Opname'}
             </Button>
           </div>
         </form>

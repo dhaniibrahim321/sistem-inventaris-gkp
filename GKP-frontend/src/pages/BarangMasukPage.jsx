@@ -180,6 +180,17 @@ export default function BarangMasukPage({
 
   const todayIso = todayISOString()
 
+  const koreksiOptions = useMemo(() => {
+    const sliced = koreksiBarangFiltered.slice(0, KOREKSI_MAX_OPTIONS)
+    if (koreksiBarangId && !sliced.some((b) => String(b.id) === String(koreksiBarangId))) {
+      const current = barangAktif.find((b) => String(b.id) === String(koreksiBarangId))
+      if (current) return [current, ...sliced]
+    }
+    return sliced
+  }, [koreksiBarangFiltered, koreksiBarangId, barangAktif])
+
+  const todayIso = todayISOString()
+
   useEffect(() => {
     if (selectedId === null) return
     document

@@ -2,7 +2,7 @@ import apiClient from './apiClient'
 
 /**
  * Mengambil daftar stok barang beserta kloter per barang
- * @param {Object} params - { search, kategori, status, batas, limit, page }
+ * @param {Object} params - { search, brand, status, batas, limit, page }
  */
 export async function getDaftarStok(params = {}) {
   const response = await apiClient.get('/stok', { params })
@@ -39,5 +39,23 @@ export async function kurangiStokDisplay(idKloter, data) {
     `/stok/kloter/${idKloter}/kurangi-display`,
     typeof data === 'number' ? { jumlah: data } : data
   )
+  return response.data
+}
+
+export async function kurangiStokGudang(idKloter, data) {
+  const response = await apiClient.post(
+    `/stok/kloter/${idKloter}/kurangi-gudang`,
+    typeof data === 'number' ? { jumlah: data } : data
+  )
+  return response.data
+}
+
+export async function tarikKloter(data) {
+  const response = await apiClient.post('/stok/kloter/tarik', data)
+  return response.data
+}
+
+export async function hapusKloter(idKloter) {
+  const response = await apiClient.delete(`/stok/kloter/${idKloter}`)
   return response.data
 }

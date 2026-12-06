@@ -15,8 +15,12 @@ function ringkasan(rows) {
 
 const OPNAME_SELECT = `
   SELECT o.id_opname, o.tanggal_opname, o.id_kloter, k.nama_kloter,
-         b.id_barang, b.sku, b.nama_barang, b.kategori,
-         o.stok_sistem_display, o.stok_fisik_display, o.selisih, o.status,
+         b.id_barang,
+         COALESCE(o.sku, b.sku) AS sku,
+         COALESCE(o.nama_barang, b.nama_barang) AS nama_barang,
+         COALESCE(o.varian, b.varian) AS varian,
+         COALESCE(o.brand, b.brand) AS brand,
+         o.stok_sistem_display, o.stok_fisik_display, o.selisih, o.status, o.catatan,
          u.nama AS oleh, o.created_at
   FROM stok_opname o
   JOIN kloter_stok k ON k.id_kloter = o.id_kloter
@@ -25,13 +29,17 @@ const OPNAME_SELECT = `
 `
 
 // Simpan hasil opname beberapa kloter sekaligus dalam SATU transaksi (atomik):
-// stok sistem diambil dari DB (bukan dari client), selisih dihitung server,
-// lalu stok display kloter disesuaikan ke stok fisik.
+// stok sistem total (gudang + display) & atribut barang diambil dari DB,
+// selisih dihitung server, lalu stok display/gudang kloter disesuaikan.
 async function simpan({ tanggal, items, idUser }) {
   return withTransaction(async (conn) => {
     const ids = items.map((i) => i.id_kloter).sort((a, b) => a - b) // urut tetap -> hindari deadlock
     const [kloter] = await conn.query(
-      'SELECT id_kloter, stok_display FROM kloter_stok WHERE id_kloter IN (?) ORDER BY id_kloter FOR UPDATE',
+      `SELECT k.id_kloter, k.stok_gudang, k.stok_display, b.sku, b.nama_barang, b.varian, b.brand
+       FROM kloter_stok k
+       JOIN barang b ON b.id_barang = k.id_barang
+       WHERE k.id_kloter IN (?)
+       ORDER BY k.id_kloter FOR UPDATE`,
       [ids]
     )
     const peta = new Map(kloter.map((k) => [k.id_kloter, k]))
@@ -42,18 +50,50 @@ async function simpan({ tanggal, items, idUser }) {
 
     const idOpname = []
     for (const item of items) {
-      const sistem = peta.get(item.id_kloter).stok_display
-      const selisih = item.stok_fisik - sistem
+      const kRow = peta.get(item.id_kloter)
+      const gudangLama = Number(kRow.stok_gudang || 0)
+      const displayLama = Number(kRow.stok_display || 0)
+      const sistemTotal = gudangLama + displayLama
+      const selisih = item.stok_fisik - sistemTotal
+      const catatanItem = item.catatan || item.keterangan || null
       const [res] = await conn.query(
         `INSERT INTO stok_opname
-           (id_kloter, tanggal_opname, stok_sistem_display, stok_fisik_display, selisih, status, id_user)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        [item.id_kloter, tanggal, sistem, item.stok_fisik, selisih, tentukanStatus(selisih), idUser]
+           (id_kloter, sku, nama_barang, varian, brand, tanggal_opname, stok_sistem_display, stok_fisik_display, selisih, status, catatan, id_user)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          item.id_kloter,
+          kRow.sku,
+          kRow.nama_barang,
+          kRow.varian || null,
+          kRow.brand || null,
+          tanggal,
+          sistemTotal,
+          item.stok_fisik,
+          selisih,
+          tentukanStatus(selisih),
+          catatanItem,
+          idUser,
+        ]
       )
       idOpname.push(res.insertId)
-      await conn.query('UPDATE kloter_stok SET stok_display = ? WHERE id_kloter = ?', [
-        item.stok_fisik, item.id_kloter,
-      ])
+
+      if (selisih < 0) {
+        const kekurangan = Math.abs(selisih)
+        const potongDisplay = Math.min(displayLama, kekurangan)
+        const displayBaru = displayLama - potongDisplay
+        const sisaKekurangan = kekurangan - potongDisplay
+        const gudangBaru = Math.max(0, gudangLama - sisaKekurangan)
+        await conn.query(
+          'UPDATE kloter_stok SET stok_gudang = ?, stok_display = ? WHERE id_kloter = ?',
+          [gudangBaru, displayBaru, item.id_kloter]
+        )
+      } else if (selisih > 0) {
+        const displayBaru = displayLama + selisih
+        await conn.query(
+          'UPDATE kloter_stok SET stok_display = ? WHERE id_kloter = ?',
+          [displayBaru, item.id_kloter]
+        )
+      }
     }
 
     const [hasil] = await conn.query(`${OPNAME_SELECT} WHERE o.id_opname IN (?) ORDER BY b.nama_barang, k.nama_kloter`, [idOpname])
@@ -68,8 +108,8 @@ async function daftar({ mulai, akhir, status, search, likeSearch, limit, offset 
   if (akhir) { where.push('o.tanggal_opname <= ?'); params.push(akhir) }
   if (status) { where.push('o.status = ?'); params.push(status) }
   if (search) {
-    where.push('(b.sku LIKE ? OR b.nama_barang LIKE ?)')
-    params.push(likeSearch, likeSearch)
+    where.push('(COALESCE(o.sku, b.sku) LIKE ? OR COALESCE(o.nama_barang, b.nama_barang) LIKE ? OR COALESCE(o.varian, b.varian) LIKE ? OR COALESCE(o.brand, b.brand) LIKE ?)')
+    params.push(likeSearch, likeSearch, likeSearch, likeSearch)
   }
   const w = where.length ? `WHERE ${where.join(' AND ')}` : ''
 

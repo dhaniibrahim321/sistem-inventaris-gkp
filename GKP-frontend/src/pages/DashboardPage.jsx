@@ -11,6 +11,7 @@ import {
   PackagePlus,
   ArrowLeftRight,
   ClipboardCheck,
+  ShoppingBag,
   ChevronRight,
   X,
   Maximize2,
@@ -40,6 +41,7 @@ const activityIcon = {
   stok: { icon: Warehouse, className: 'bg-emerald-50 text-emerald-600' },
   masuk: { icon: PackagePlus, className: 'bg-violet-50 text-violet-600' },
   pergerakan: { icon: ArrowLeftRight, className: 'bg-pink-50 text-pink-600' },
+  penjualan: { icon: ShoppingBag, className: 'bg-rose-50 text-rose-600' },
   opname: { icon: ClipboardCheck, className: 'bg-amber-50 text-amber-600' },
 }
 
@@ -95,6 +97,16 @@ function awalBulanIni() {
 function akhirBulanIni() {
   const d = new Date()
   return todayISOString(new Date(d.getFullYear(), d.getMonth() + 1, 0))
+}
+
+function awalBulanLalu() {
+  const d = new Date()
+  return todayISOString(new Date(d.getFullYear(), d.getMonth() - 1, 1))
+}
+
+function akhirBulanLalu() {
+  const d = new Date()
+  return todayISOString(new Date(d.getFullYear(), d.getMonth(), 0))
 }
 
 function loadDashboardSettings() {
@@ -383,14 +395,12 @@ export default function DashboardPage({ barang = [], riwayat = [] }) {
     kedaluwarsa: null,
     aktivitas: null,
   })
-  const [loading, setLoading] = useState(false)
 
   useEffect(() => {
     let cancel = false
 
     async function loadData() {
       try {
-        setLoading(true)
         const [ringkasan, statistik, kritis, exp, aktivitas] = await Promise.allSettled([
           dashboardService.getRingkasan({
             batas_gudang: settings.stokKritisGudang,
@@ -416,13 +426,14 @@ export default function DashboardPage({ barang = [], riwayat = [] }) {
           setApiData({
             ringkasan: ringkasan.status === 'fulfilled' ? ringkasan.value : null,
             statistik: statistik.status === 'fulfilled' ? statistik.value : null,
-            stokKritisGudang:
+                  stokKritisGudang:
               kritis.status === 'fulfilled' && Array.isArray(kritis.value?.gudang)
                 ? kritis.value.gudang.map((b) => ({
                     id: b.id_barang,
                     sku: b.sku,
                     nama: b.nama_barang,
-                    kategori: b.kategori,
+                    varian: b.varian || '',
+                    brand: b.brand || '',
                     gambar: b.foto_url,
                     stokGudang: Number(b.stok_gudang),
                     stokDisplay: Number(b.stok_display),
@@ -434,7 +445,8 @@ export default function DashboardPage({ barang = [], riwayat = [] }) {
                     id: b.id_barang,
                     sku: b.sku,
                     nama: b.nama_barang,
-                    kategori: b.kategori,
+                    varian: b.varian || '',
+                    brand: b.brand || '',
                     gambar: b.foto_url,
                     stokGudang: Number(b.stok_gudang),
                     stokDisplay: Number(b.stok_display),
@@ -447,7 +459,8 @@ export default function DashboardPage({ barang = [], riwayat = [] }) {
                       id: k.id_barang,
                       sku: k.sku,
                       nama: k.nama_barang,
-                      kategori: k.kategori,
+                      varian: k.varian || '',
+                      brand: k.brand || '',
                       gambar: k.foto_url,
                     },
                     kloter: {
@@ -485,8 +498,6 @@ export default function DashboardPage({ barang = [], riwayat = [] }) {
         }
       } catch (err) {
         console.warn('Dashboard API load error:', err.message)
-      } finally {
-        if (!cancel) setLoading(false)
       }
     }
 
@@ -527,20 +538,21 @@ export default function DashboardPage({ barang = [], riwayat = [] }) {
   const satuanStatistik = modeSku ? 'SKU' : 'pcs'
 
   const { statistik, totalGudang, totalDisplay } = useMemo(() => {
-    if (apiData.statistik?.per_hari) {
-      const pData = apiData.statistik.per_hari.map((b) => ({
+    if (Array.isArray(apiData.statistik?.harian)) {
+      const pData = apiData.statistik.harian.map((b) => ({
         tanggal: b.tanggal,
-        gudang: modeSku ? Number(b.masuk_gudang_sku ?? 0) : Number(b.masuk_gudang_pcs ?? 0),
-        display: modeSku ? Number(b.pindah_display_sku ?? 0) : Number(b.pindah_display_pcs ?? 0),
+        gudang: modeSku ? Number(b.gudang_sku ?? 0) : Number(b.gudang_pcs ?? 0),
+        display: modeSku ? Number(b.display_sku ?? 0) : Number(b.display_pcs ?? 0),
       }))
+      const tot = apiData.statistik.total || {}
       return {
         statistik: pData,
         totalGudang: modeSku
-          ? Number(apiData.statistik.total_masuk_gudang_sku ?? 0)
-          : Number(apiData.statistik.total_masuk_gudang_pcs ?? 0),
+          ? Number(tot.gudang_sku ?? 0)
+          : Number(tot.gudang_pcs ?? 0),
         totalDisplay: modeSku
-          ? Number(apiData.statistik.total_pindah_display_sku ?? 0)
-          : Number(apiData.statistik.total_pindah_display_pcs ?? 0),
+          ? Number(tot.display_sku ?? 0)
+          : Number(tot.display_pcs ?? 0),
       }
     }
 
@@ -709,6 +721,39 @@ export default function DashboardPage({ barang = [], riwayat = [] }) {
             </h2>
 
             <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-1">
+                {[
+                  { label: 'Hari Ini', start: todayISOString(), end: todayISOString() },
+                  {
+                    label: '7 Hari',
+                    start: geserHari(todayISOString(), -6),
+                    end: todayISOString(),
+                  },
+                  { label: 'Bulan Ini', start: awalBulanIni(), end: akhirBulanIni() },
+                  { label: 'Bulan Lalu', start: awalBulanLalu(), end: akhirBulanLalu() },
+                ].map((preset) => {
+                  const aktif =
+                    startDate === preset.start && endDate === preset.end
+                  return (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      onClick={() => {
+                        setStartDate(preset.start)
+                        setEndDate(preset.end)
+                      }}
+                      className={`rounded-md border px-2 py-1 text-[11px] font-medium transition ${
+                        aktif
+                          ? 'border-[#5B528D] bg-[#5B528D] text-white'
+                          : 'border-slate-200 bg-white text-slate-600 hover:bg-violet-50 hover:text-[#5B528D]'
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  )
+                })}
+              </div>
+
               <CalendarDays size={15} className="text-slate-500" />
               <label htmlFor="tgl-dari" className="sr-only">
                 Dari tanggal

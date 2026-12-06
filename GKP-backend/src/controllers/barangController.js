@@ -7,10 +7,43 @@ const {
   optionalString
 } = require('../utils/helpers');
 
+const MAKS_FOTO_DATA_URL = 3000000;
+const MAKS_FOTO_HTTP_URL = 2048;
+const FOTO_DATA_URL_RE = /^data:image\/(jpeg|jpg|png|webp);base64,/i;
+const FOTO_HTTP_URL_RE = /^https?:\/\//i;
+
+function parseFotoUrl(value) {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'string') {
+    throw new AppError('Foto barang harus berupa teks URL atau data URL gambar.', 400);
+  }
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+
+  if (FOTO_DATA_URL_RE.test(trimmed)) {
+    if (trimmed.length > MAKS_FOTO_DATA_URL) {
+      throw new AppError('Ukuran foto base64 terlalu besar (maksimal sekitar 2 MB).', 400);
+    }
+    return trimmed;
+  }
+
+  if (FOTO_HTTP_URL_RE.test(trimmed)) {
+    if (trimmed.length > MAKS_FOTO_HTTP_URL) {
+      throw new AppError(`URL foto maksimal ${MAKS_FOTO_HTTP_URL} karakter.`, 400);
+    }
+    return trimmed;
+  }
+
+  throw new AppError(
+    'Format foto_url tidak valid. Gunakan URL http(s) atau gambar JPG/PNG/WebP.',
+    400
+  );
+}
+
 // GET: Menampilkan semua barang
 const getAll = asyncHandler(async (req, res) => {
-  const { q = '', kategori = '' } = req.query;
-  const data = await barangModel.getAll(q, kategori);
+  const { q = '', brand = '' } = req.query;
+  const data = await barangModel.getAll(q, brand);
 
   res.json({
     success: true,
@@ -43,8 +76,9 @@ const create = asyncHandler(async (req, res) => {
   const data = {
     sku: requireString(req.body.sku, 'SKU'),
     nama: requireString(req.body.nama_barang, 'Nama barang'),
-    kategori: requireString(req.body.kategori, 'Kategori'),
-    foto: optionalString(req.body.foto_url),
+    varian: optionalString(req.body.varian, 'Varian', { max: 100 }) || null,
+    brand: optionalString(req.body.brand, 'Brand', { max: 100 }) || null,
+    foto: parseFotoUrl(req.body.foto_url),
     oleh: req.user.nama
   };
 
@@ -68,8 +102,9 @@ const update = asyncHandler(async (req, res) => {
   const data = {
     sku: requireString(req.body.sku, 'SKU'),
     nama: requireString(req.body.nama_barang, 'Nama barang'),
-    kategori: requireString(req.body.kategori, 'Kategori'),
-    foto: optionalString(req.body.foto_url),
+    varian: optionalString(req.body.varian, 'Varian', { max: 100 }) || null,
+    brand: optionalString(req.body.brand, 'Brand', { max: 100 }) || null,
+    foto: parseFotoUrl(req.body.foto_url),
     oleh: req.user.nama
   };
 

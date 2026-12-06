@@ -52,6 +52,13 @@ const STATUS_BADGE = {
   Habis: <Badge variant="danger">Habis</Badge>,
 }
 
+function cocokFilterTeks(nilaiField, kataKunci) {
+  const q = String(kataKunci || '').trim().toLowerCase()
+  if (!q) return true
+  const teks = String(nilaiField || '').toLowerCase()
+  return q.split(/\s+/).every((kata) => teks.includes(kata))
+}
+
 export default function StokBarangPage({
   barang = [],
   setBarang,
@@ -158,6 +165,8 @@ export default function StokBarangPage({
     setSearchState({ key: location.key, value })
 
   // State filter per sub-tampilan
+  const [brandFilter, setBrandFilter] = useState('')
+  const [varianFilter, setVarianFilter] = useState('')
   const [bulanKedaluwarsa, setBulanKedaluwarsa] = useState('')
   const [statusGudangFilter, setStatusGudangFilter] = useState('semua')
   const [statusDisplayFilter, setStatusDisplayFilter] = useState('semua')
@@ -185,7 +194,12 @@ export default function StokBarangPage({
 
   const searchedItemRows = useMemo(() => {
     return barangAktif
-      .filter((item) => cocokPencarian(item, search))
+      .filter(
+        (item) =>
+          cocokPencarian(item, search) &&
+          cocokFilterTeks(item.brand, brandFilter) &&
+          cocokFilterTeks(item.varian, varianFilter)
+      )
       .map((item) => {
         const defaultKey =
           fokus && String(fokus.barangId) === String(item.id)
@@ -206,7 +220,7 @@ export default function StokBarangPage({
           statusDisplay: hitungStatusLokasi(view.display, batasDisplay),
         }
       })
-  }, [barangAktif, search, pilihanKloter, fokus, batasGudang, batasDisplay])
+  }, [barangAktif, search, brandFilter, varianFilter, pilihanKloter, fokus, batasGudang, batasDisplay])
 
   const statusCounts = useMemo(() => {
     const field =
@@ -275,7 +289,12 @@ export default function StokBarangPage({
     const daftar = []
 
     barangAktif
-      .filter((item) => cocokPencarian(item, search))
+      .filter(
+        (item) =>
+          cocokPencarian(item, search) &&
+          cocokFilterTeks(item.brand, brandFilter) &&
+          cocokFilterTeks(item.varian, varianFilter)
+      )
       .forEach((item) => {
         getKloterList(item).forEach((kloter) => {
           if (kloter.stokGudang + kloter.stokDisplay <= 0) return
@@ -320,7 +339,7 @@ export default function StokBarangPage({
     })
 
     return daftar
-  }, [barangAktif, search])
+  }, [barangAktif, search, brandFilter, varianFilter])
 
   const presetCounts = useMemo(() => {
     const counts = {}
@@ -1293,6 +1312,10 @@ export default function StokBarangPage({
             mode={mode}
             search={search}
             onSearchChange={setSearch}
+            brandFilter={brandFilter}
+            onBrandFilterChange={setBrandFilter}
+            varianFilter={varianFilter}
+            onVarianFilterChange={setVarianFilter}
             bulanKedaluwarsa={bulanKedaluwarsa}
             onBulanChange={setBulanKedaluwarsa}
             statusFilter={

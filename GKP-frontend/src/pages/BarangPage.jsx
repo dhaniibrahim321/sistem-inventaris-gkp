@@ -9,6 +9,7 @@ import {
   Package,
   ChevronLeft,
   ChevronRight,
+  X,
 } from 'lucide-react'
 
 import { Button, Input, Modal } from '../components/common'
@@ -22,11 +23,17 @@ import {
 import {
   getBrandList,
   samakanBrand,
-  samaTeks,
   cocokPencarian,
 } from '../utils/brandHelpers'
 
 const PAGE_SIZE = 48
+
+function cocokFilterTeks(nilaiField, kataKunci) {
+  const q = String(kataKunci || '').trim().toLowerCase()
+  if (!q) return true
+  const teks = String(nilaiField || '').toLowerCase()
+  return q.split(/\s+/).every((kata) => teks.includes(kata))
+}
 
 const emptyForm = {
   sku: '',
@@ -39,9 +46,50 @@ const emptyForm = {
 const focusClass =
   'focus:outline-none focus:ring-2 focus:ring-[#8A7CD9] focus:border-[#8A7CD9]'
 
+function compressJpgToDataUrl(file, maxDim = 800, quality = 0.8) {
+  return new Promise((resolve, reject) => {
+    const objectUrl = URL.createObjectURL(file)
+    const img = new Image()
+
+    img.onload = () => {
+      URL.revokeObjectURL(objectUrl)
+      let { width, height } = img
+      if (width > maxDim || height > maxDim) {
+        const scale = Math.min(maxDim / width, maxDim / height)
+        width = Math.max(1, Math.round(width * scale))
+        height = Math.max(1, Math.round(height * scale))
+      }
+
+      const canvas = document.createElement('canvas')
+      canvas.width = width
+      canvas.height = height
+      const ctx = canvas.getContext('2d')
+      if (!ctx) {
+        reject(new Error('Canvas tidak didukung browser.'))
+        return
+      }
+      ctx.drawImage(img, 0, 0, width, height)
+
+      let dataUrl = canvas.toDataURL('image/jpeg', quality)
+      if (dataUrl.length > 600000) {
+        dataUrl = canvas.toDataURL('image/jpeg', 0.65)
+      }
+      resolve(dataUrl)
+    }
+
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl)
+      reject(new Error('Gagal membaca file gambar JPG.'))
+    }
+
+    img.src = objectUrl
+  })
+}
+
 export default function BarangPage({ barang, refreshData }) {
   const [search, setSearch] = useState('')
   const [brandFilter, setBrandFilter] = useState('')
+  const [varianFilter, setVarianFilter] = useState('')
   const [page, setPage] = useState(1)
 
   const [formModalOpen, setFormModalOpen] = useState(false)
@@ -55,15 +103,12 @@ export default function BarangPage({ barang, refreshData }) {
   // Daftar brand diturunkan langsung dari barang yang sudah ada
   const brandTersedia = getBrandList(barang)
 
-  const filterAktif = brandTersedia.includes(brandFilter)
-    ? brandFilter
-    : ''
-
   const filteredItems = barang.filter((item) => {
     const matchSearch = cocokPencarian(item, search)
-    const matchBrand = !filterAktif || samaTeks(item.brand, filterAktif)
+    const matchBrand = cocokFilterTeks(item.brand, brandFilter)
+    const matchVarian = cocokFilterTeks(item.varian, varianFilter)
 
-    return matchSearch && matchBrand
+    return matchSearch && matchBrand && matchVarian
   })
 
   const totalPages = Math.max(1, Math.ceil(filteredItems.length / PAGE_SIZE))
@@ -126,7 +171,7 @@ export default function BarangPage({ barang, refreshData }) {
     }))
   }
 
-  function handleImageChange(e) {
+  async function handleImageChange(e) {
     const file = e.target.files?.[0]
 
     if (!file) return
@@ -152,21 +197,23 @@ export default function BarangPage({ barang, refreshData }) {
       return
     }
 
-    const reader = new FileReader()
-
-    reader.onloadend = () => {
+    try {
+      const compressedDataUrl = await compressJpgToDataUrl(file)
       setFormData((prev) => ({
         ...prev,
-        gambar: reader.result,
+        gambar: compressedDataUrl,
       }))
-
       setFormErrors((prev) => ({
         ...prev,
         gambar: '',
       }))
+    } catch (err) {
+      e.target.value = ''
+      setFormErrors((prev) => ({
+        ...prev,
+        gambar: err.message || 'Gagal memproses gambar JPG.',
+      }))
     }
-
-    reader.readAsDataURL(file)
   }
 
   function validateForm() {
@@ -183,7 +230,7 @@ export default function BarangPage({ barang, refreshData }) {
     const duplicateSku = barang.some(
       (item) =>
         String(item.sku ?? '').toLowerCase() ===
-          formData.sku.trim().toLowerCase() && item.id !== editingId
+        formData.sku.trim().toLowerCase() && item.id !== editingId
     )
 
     if (duplicateSku) {
@@ -299,26 +346,64 @@ export default function BarangPage({ barang, refreshData }) {
           />
         </div>
 
-        <div className="sm:w-52">
+        <div className="relative sm:w-44">
           <label htmlFor="brandFilter" className="sr-only">
             Filter brand produk
           </label>
-          <select
+          <input
             id="brandFilter"
-            value={filterAktif}
+            type="text"
+            value={brandFilter}
             onChange={(e) => {
               setBrandFilter(e.target.value)
               setPage(1)
             }}
-            className={`w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white ${focusClass}`}
-          >
-            <option value="">Semua Brand</option>
-            {brandTersedia.map((brand) => (
-              <option key={brand} value={brand}>
-                {brand}
-              </option>
-            ))}
-          </select>
+            placeholder="Filter brand..."
+            className={`w-full pl-3 pr-8 py-2 rounded-lg border border-slate-300 text-sm bg-white ${focusClass}`}
+          />
+          {brandFilter && (
+            <button
+              type="button"
+              onClick={() => {
+                setBrandFilter('')
+                setPage(1)
+              }}
+              aria-label="Hapus filter brand"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+            >
+              <X size={14} />
+            </button>
+          )}
+        </div>
+
+        <div className="relative sm:w-44">
+          <label htmlFor="varianFilter" className="sr-only">
+            Filter varian produk
+          </label>
+          <input
+            id="varianFilter"
+            type="text"
+            value={varianFilter}
+            onChange={(e) => {
+              setVarianFilter(e.target.value)
+              setPage(1)
+            }}
+            placeholder="Filter varian..."
+            className={`w-full pl-3 pr-8 py-2 rounded-lg border border-slate-300 text-sm bg-white ${focusClass}`}
+          />
+          {varianFilter && (
+            <button
+              type="button"
+              onClick={() => {
+                setVarianFilter('')
+                setPage(1)
+              }}
+              aria-label="Hapus filter varian"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+            >
+              <X size={14} />
+            </button>
+          )}
         </div>
       </section>
 
@@ -341,23 +426,28 @@ export default function BarangPage({ barang, refreshData }) {
                   key={item.id}
                   className="flex items-center gap-3 rounded-lg border border-[#C2B6FE]/60 bg-[#EDEAFF]/60 p-3 shadow-xs transition hover:border-[#8A7CD9] hover:bg-[#EDEAFF]"
                 >
-                  <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-lg border border-white bg-white flex items-center justify-center">
-                    {item.gambar ? (
+                  {item.gambar ? (
+                    <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-lg border border-white bg-white flex items-center justify-center">
                       <img
                         src={item.gambar}
                         alt={item.nama}
                         className="h-full w-full object-cover"
                       />
-                    ) : (
-                      <Package size={24} className="text-slate-300" />
-                    )}
+                      <span
+                        className="absolute left-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#5B528D]/85 px-1 text-[10px] font-semibold text-white tabular-nums"
+                        title="Nomor urut"
+                      >
+                        {(safePage - 1) * PAGE_SIZE + index + 1}
+                      </span>
+                    </div>
+                  ) : (
                     <span
-                      className="absolute left-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#5B528D]/85 px-1 text-[10px] font-semibold text-white tabular-nums"
+                      className="flex h-6 min-w-6 shrink-0 items-center justify-center rounded-full bg-[#5B528D]/85 px-1.5 text-[11px] font-semibold text-white tabular-nums"
                       title="Nomor urut"
                     >
                       {(safePage - 1) * PAGE_SIZE + index + 1}
                     </span>
-                  </div>
+                  )}
 
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
@@ -503,11 +593,10 @@ export default function BarangPage({ barang, refreshData }) {
               value={formData.brand}
               onChange={handleFormChange}
               placeholder="Contoh: Wardah, Emina, Somethinc (Opsional)"
-              className={`w-full px-3 py-2 rounded-lg border text-sm focus:outline-none focus:ring-2 ${
-                formErrors.brand
+              className={`w-full px-3 py-2 rounded-lg border text-sm focus:outline-none focus:ring-2 ${formErrors.brand
                   ? 'border-red-500 focus:ring-red-500 focus:border-red-500'
                   : 'border-slate-300 focus:ring-[#8A7CD9] focus:border-[#8A7CD9]'
-              }`}
+                }`}
             />
             <datalist id="daftar-brand">
               {brandTersedia.map((brand) => (

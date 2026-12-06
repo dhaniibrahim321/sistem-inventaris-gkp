@@ -22,7 +22,7 @@ async function getAll(q = '', brand = '') {
     LEFT JOIN kloter_stok k ON b.id_barang = k.id_barang AND k.is_deleted = 0
     WHERE b.is_deleted = 0
       AND (b.sku LIKE ? OR b.nama_barang LIKE ? OR b.varian LIKE ? OR b.brand LIKE ?)
-      AND (? = '' OR b.brand = ?)
+      AND (? = '' OR LOWER(b.brand) = LOWER(?))
     GROUP BY b.id_barang
     ORDER BY b.id_barang DESC`,
     [keyword, keyword, keyword, keyword, brand, brand]
@@ -169,10 +169,25 @@ async function update(id, data) {
     await conn.commit();
     return true;
   } catch (error) {
-    await conn.rollback();
+    try {
+      await conn.rollback();
+    } catch {
+      // Abaikan jika koneksi sudah terputus (mis. ECONNRESET)
+    }
+    if (error.code === 'ECONNRESET' || error.code === 'ER_NET_PACKET_TOO_LARGE') {
+      const AppError = require('../utils/AppError');
+      throw new AppError(
+        'Ukuran foto melebihi batas paket database MySQL. Pilih atau kompres foto agar lebih kecil.',
+        413
+      );
+    }
     throw error;
   } finally {
-    conn.release();
+    if (conn.connection && conn.connection.stream && conn.connection.stream.destroyed) {
+      conn.destroy();
+    } else {
+      conn.release();
+    }
   }
 }
 
@@ -216,10 +231,25 @@ async function softDelete(id, oleh) {
     await conn.commit();
     return true;
   } catch (error) {
-    await conn.rollback();
+    try {
+      await conn.rollback();
+    } catch {
+      // Abaikan jika koneksi sudah terputus (mis. ECONNRESET)
+    }
+    if (error.code === 'ECONNRESET' || error.code === 'ER_NET_PACKET_TOO_LARGE') {
+      const AppError = require('../utils/AppError');
+      throw new AppError(
+        'Ukuran foto melebihi batas paket database MySQL. Pilih atau kompres foto agar lebih kecil.',
+        413
+      );
+    }
     throw error;
   } finally {
-    conn.release();
+    if (conn.connection && conn.connection.stream && conn.connection.stream.destroyed) {
+      conn.destroy();
+    } else {
+      conn.release();
+    }
   }
 }
 

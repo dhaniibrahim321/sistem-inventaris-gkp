@@ -7,6 +7,9 @@ import {
   ImagePlus,
   AlertTriangle,
   Package,
+  ChevronLeft,
+  ChevronRight,
+  X,
 } from 'lucide-react'
 
 import { Button, Input, Modal } from '../components/common'
@@ -20,7 +23,17 @@ import {
 import {
   getBrandList,
   samakanBrand,
+  cocokPencarian,
 } from '../utils/brandHelpers'
+
+const PAGE_SIZE = 48
+
+function cocokFilterTeks(nilaiField, kataKunci) {
+  const q = String(kataKunci || '').trim().toLowerCase()
+  if (!q) return true
+  const teks = String(nilaiField || '').toLowerCase()
+  return q.split(/\s+/).every((kata) => teks.includes(kata))
+}
 
 const emptyForm = {
   sku: '',
@@ -33,9 +46,51 @@ const emptyForm = {
 const focusClass =
   'focus:outline-none focus:ring-2 focus:ring-[#8A7CD9] focus:border-[#8A7CD9]'
 
+function compressJpgToDataUrl(file, maxDim = 800, quality = 0.8) {
+  return new Promise((resolve, reject) => {
+    const objectUrl = URL.createObjectURL(file)
+    const img = new Image()
+
+    img.onload = () => {
+      URL.revokeObjectURL(objectUrl)
+      let { width, height } = img
+      if (width > maxDim || height > maxDim) {
+        const scale = Math.min(maxDim / width, maxDim / height)
+        width = Math.max(1, Math.round(width * scale))
+        height = Math.max(1, Math.round(height * scale))
+      }
+
+      const canvas = document.createElement('canvas')
+      canvas.width = width
+      canvas.height = height
+      const ctx = canvas.getContext('2d')
+      if (!ctx) {
+        reject(new Error('Canvas tidak didukung browser.'))
+        return
+      }
+      ctx.drawImage(img, 0, 0, width, height)
+
+      let dataUrl = canvas.toDataURL('image/jpeg', quality)
+      if (dataUrl.length > 600000) {
+        dataUrl = canvas.toDataURL('image/jpeg', 0.65)
+      }
+      resolve(dataUrl)
+    }
+
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl)
+      reject(new Error('Gagal membaca file gambar JPG.'))
+    }
+
+    img.src = objectUrl
+  })
+}
+
 export default function BarangPage({ barang, refreshData }) {
   const [search, setSearch] = useState('')
   const [brandFilter, setBrandFilter] = useState('')
+  const [varianFilter, setVarianFilter] = useState('')
+  const [page, setPage] = useState(1)
 
   const [formModalOpen, setFormModalOpen] = useState(false)
   const [editingId, setEditingId] = useState(null)
@@ -48,24 +103,22 @@ export default function BarangPage({ barang, refreshData }) {
   // Daftar brand diturunkan langsung dari barang yang sudah ada
   const brandTersedia = getBrandList(barang)
 
-  const filterAktif = brandTersedia.includes(brandFilter)
-    ? brandFilter
-    : ''
-
   const filteredItems = barang.filter((item) => {
-    const keyword = search.trim().toLowerCase()
+    const matchSearch = cocokPencarian(item, search)
+    const matchBrand = cocokFilterTeks(item.brand, brandFilter)
+    const matchVarian = cocokFilterTeks(item.varian, varianFilter)
 
-    const matchSearch =
-      !keyword ||
-      String(item.nama ?? '').toLowerCase().includes(keyword) ||
-      String(item.varian ?? '').toLowerCase().includes(keyword) ||
-      String(item.brand ?? '').toLowerCase().includes(keyword) ||
-      String(item.sku ?? '').toLowerCase().includes(keyword)
-
-    const matchBrand = !filterAktif || item.brand === filterAktif
-
-    return matchSearch && matchBrand
+    return matchSearch && matchBrand && matchVarian
   })
+
+  const totalPages = Math.max(1, Math.ceil(filteredItems.length / PAGE_SIZE))
+  const safePage = Math.min(page, totalPages)
+  const paginatedItems = filteredItems.slice(
+    (safePage - 1) * PAGE_SIZE,
+    safePage * PAGE_SIZE
+  )
+  const startItem = filteredItems.length === 0 ? 0 : (safePage - 1) * PAGE_SIZE + 1
+  const endItem = Math.min(safePage * PAGE_SIZE, filteredItems.length)
 
   function openAddModal() {
     setEditingId(null)
@@ -118,7 +171,7 @@ export default function BarangPage({ barang, refreshData }) {
     }))
   }
 
-  function handleImageChange(e) {
+  async function handleImageChange(e) {
     const file = e.target.files?.[0]
 
     if (!file) return
@@ -144,21 +197,23 @@ export default function BarangPage({ barang, refreshData }) {
       return
     }
 
-    const reader = new FileReader()
-
-    reader.onloadend = () => {
+    try {
+      const compressedDataUrl = await compressJpgToDataUrl(file)
       setFormData((prev) => ({
         ...prev,
-        gambar: reader.result,
+        gambar: compressedDataUrl,
       }))
-
       setFormErrors((prev) => ({
         ...prev,
         gambar: '',
       }))
+    } catch (err) {
+      e.target.value = ''
+      setFormErrors((prev) => ({
+        ...prev,
+        gambar: err.message || 'Gagal memproses gambar JPG.',
+      }))
     }
-
-    reader.readAsDataURL(file)
   }
 
   function validateForm() {
@@ -175,7 +230,7 @@ export default function BarangPage({ barang, refreshData }) {
     const duplicateSku = barang.some(
       (item) =>
         String(item.sku ?? '').toLowerCase() ===
-          formData.sku.trim().toLowerCase() && item.id !== editingId
+        formData.sku.trim().toLowerCase() && item.id !== editingId
     )
 
     if (duplicateSku) {
@@ -282,29 +337,73 @@ export default function BarangPage({ barang, refreshData }) {
             id="search-barang"
             type="text"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {
+              setSearch(e.target.value)
+              setPage(1)
+            }}
             placeholder="Cari nama barang, varian, brand, atau SKU..."
             className={`w-full pl-9 pr-3 py-2 rounded-lg border border-slate-300 text-sm ${focusClass}`}
           />
         </div>
 
-        <div className="sm:w-52">
+        <div className="relative sm:w-44">
           <label htmlFor="brandFilter" className="sr-only">
             Filter brand produk
           </label>
-          <select
+          <input
             id="brandFilter"
-            value={filterAktif}
-            onChange={(e) => setBrandFilter(e.target.value)}
-            className={`w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white ${focusClass}`}
-          >
-            <option value="">Semua Brand</option>
-            {brandTersedia.map((brand) => (
-              <option key={brand} value={brand}>
-                {brand}
-              </option>
-            ))}
-          </select>
+            type="text"
+            value={brandFilter}
+            onChange={(e) => {
+              setBrandFilter(e.target.value)
+              setPage(1)
+            }}
+            placeholder="Filter brand..."
+            className={`w-full pl-3 pr-8 py-2 rounded-lg border border-slate-300 text-sm bg-white ${focusClass}`}
+          />
+          {brandFilter && (
+            <button
+              type="button"
+              onClick={() => {
+                setBrandFilter('')
+                setPage(1)
+              }}
+              aria-label="Hapus filter brand"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+            >
+              <X size={14} />
+            </button>
+          )}
+        </div>
+
+        <div className="relative sm:w-44">
+          <label htmlFor="varianFilter" className="sr-only">
+            Filter varian produk
+          </label>
+          <input
+            id="varianFilter"
+            type="text"
+            value={varianFilter}
+            onChange={(e) => {
+              setVarianFilter(e.target.value)
+              setPage(1)
+            }}
+            placeholder="Filter varian..."
+            className={`w-full pl-3 pr-8 py-2 rounded-lg border border-slate-300 text-sm bg-white ${focusClass}`}
+          />
+          {varianFilter && (
+            <button
+              type="button"
+              onClick={() => {
+                setVarianFilter('')
+                setPage(1)
+              }}
+              aria-label="Hapus filter varian"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+            >
+              <X size={14} />
+            </button>
+          )}
         </div>
       </section>
 
@@ -320,87 +419,125 @@ export default function BarangPage({ barang, refreshData }) {
             </p>
           </div>
         ) : (
-          <ul className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
-            {filteredItems.map((item, index) => (
-              <li
-                key={item.id}
-                className="flex items-center gap-3 rounded-lg border border-[#C2B6FE]/60 bg-[#EDEAFF]/60 p-3 shadow-xs transition hover:border-[#8A7CD9] hover:bg-[#EDEAFF]"
-              >
-                {/* FOTO PRODUK (ukuran ringkas 56x56 seperti Pencatatan & Pergerakan) */}
-                <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-lg border border-white bg-white flex items-center justify-center">
+          <div className="space-y-4">
+            <ul className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+              {paginatedItems.map((item, index) => (
+                <li
+                  key={item.id}
+                  className="flex items-center gap-3 rounded-lg border border-[#C2B6FE]/60 bg-[#EDEAFF]/60 p-3 shadow-xs transition hover:border-[#8A7CD9] hover:bg-[#EDEAFF]"
+                >
                   {item.gambar ? (
-                    <img
-                      src={item.gambar}
-                      alt={item.nama}
-                      className="h-full w-full object-cover"
-                    />
-                  ) : (
-                    <Package size={24} className="text-slate-300" />
-                  )}
-                  <span
-                    className="absolute left-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#5B528D]/85 px-1 text-[10px] font-semibold text-white"
-                    title="Nomor urut"
-                  >
-                    {index + 1}
-                  </span>
-                </div>
-
-                {/* INFO PRODUK */}
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <p
-                      className="truncate text-sm font-semibold text-slate-800"
-                      title={item.nama}
-                    >
-                      {item.nama}
-                    </p>
-                    {item.varian && (
-                      <span className="shrink-0 rounded bg-[#8A7CD9]/20 px-1.5 py-0.5 text-[10px] font-medium text-[#5B528D]">
-                        {item.varian}
+                    <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-lg border border-white bg-white flex items-center justify-center">
+                      <img
+                        src={item.gambar}
+                        alt={item.nama}
+                        className="h-full w-full object-cover"
+                      />
+                      <span
+                        className="absolute left-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#5B528D]/85 px-1 text-[10px] font-semibold text-white tabular-nums"
+                        title="Nomor urut"
+                      >
+                        {(safePage - 1) * PAGE_SIZE + index + 1}
                       </span>
-                    )}
+                    </div>
+                  ) : (
+                    <span
+                      className="flex h-6 min-w-6 shrink-0 items-center justify-center rounded-full bg-[#5B528D]/85 px-1.5 text-[11px] font-semibold text-white tabular-nums"
+                      title="Nomor urut"
+                    >
+                      {(safePage - 1) * PAGE_SIZE + index + 1}
+                    </span>
+                  )}
+
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <p
+                        className="truncate text-sm font-semibold text-slate-800"
+                        title={item.nama}
+                      >
+                        {item.nama}
+                      </p>
+                      {item.varian && (
+                        <span className="shrink-0 rounded bg-[#8A7CD9]/20 px-1.5 py-0.5 text-[10px] font-medium text-[#5B528D]">
+                          {item.varian}
+                        </span>
+                      )}
+                    </div>
+
+                    <p className="mt-0.5 truncate text-xs text-slate-500">
+                      SKU: {item.sku} • Brand: {item.brand || '-'}
+                    </p>
                   </div>
 
-                  <p className="mt-0.5 truncate text-xs text-slate-500">
-                    SKU: {item.sku} • Brand: {item.brand || '-'}
-                  </p>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => handleTambahVarian(item)}
+                      className="flex items-center gap-0.5 rounded-lg bg-white px-2 py-1.5 text-[11px] font-medium text-[#5B528D] shadow-xs transition-colors hover:bg-[#8A7CD9] hover:text-white"
+                      title="Tambah Varian Baru untuk Produk Ini"
+                    >
+                      <Plus size={12} />
+                      <span>Varian</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => openEditModal(item)}
+                      className="rounded-lg p-1.5 text-slate-500 transition-colors hover:bg-white hover:text-[#5B528D]"
+                      aria-label={`Edit ${item.nama}`}
+                      title="Edit Barang"
+                    >
+                      <Pencil size={15} />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => openDeleteModal(item)}
+                      className="rounded-lg p-1.5 text-slate-500 transition-colors hover:bg-white hover:text-red-600"
+                      aria-label={`Hapus ${item.nama}`}
+                      title="Hapus Barang"
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+
+            {filteredItems.length > PAGE_SIZE && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs text-slate-600">
+                <span className="tabular-nums">
+                  Menampilkan {startItem.toLocaleString('id-ID')}–{endItem.toLocaleString('id-ID')} dari{' '}
+                  {filteredItems.length.toLocaleString('id-ID')} barang
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    disabled={safePage <= 1}
+                    aria-label="Halaman sebelumnya"
+                    className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1 font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
+                    <ChevronLeft size={14} />
+                    <span>Sebelumnya</span>
+                  </button>
+                  <span className="px-2 font-medium text-slate-700 tabular-nums">
+                    {safePage.toLocaleString('id-ID')} / {totalPages.toLocaleString('id-ID')}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                    disabled={safePage >= totalPages}
+                    aria-label="Halaman berikutnya"
+                    className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1 font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
+                    <span>Berikutnya</span>
+                    <ChevronRight size={14} />
+                  </button>
                 </div>
-
-                {/* AKSI */}
-                <div className="flex shrink-0 items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => handleTambahVarian(item)}
-                    className="flex items-center gap-0.5 rounded-lg bg-white px-2 py-1.5 text-[11px] font-medium text-[#5B528D] shadow-xs transition-colors hover:bg-[#8A7CD9] hover:text-white"
-                    title="Tambah Varian Baru untuk Produk Ini"
-                  >
-                    <Plus size={12} />
-                    <span>Varian</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => openEditModal(item)}
-                    className="rounded-lg p-1.5 text-slate-500 transition-colors hover:bg-white hover:text-[#5B528D]"
-                    aria-label={`Edit ${item.nama}`}
-                    title="Edit Barang"
-                  >
-                    <Pencil size={15} />
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => openDeleteModal(item)}
-                    className="rounded-lg p-1.5 text-slate-500 transition-colors hover:bg-white hover:text-red-600"
-                    aria-label={`Hapus ${item.nama}`}
-                    title="Hapus Barang"
-                  >
-                    <Trash2 size={15} />
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ul>
+              </div>
+            )}
+          </div>
         )}
       </section>
 
@@ -456,11 +593,10 @@ export default function BarangPage({ barang, refreshData }) {
               value={formData.brand}
               onChange={handleFormChange}
               placeholder="Contoh: Wardah, Emina, Somethinc (Opsional)"
-              className={`w-full px-3 py-2 rounded-lg border text-sm focus:outline-none focus:ring-2 ${
-                formErrors.brand
+              className={`w-full px-3 py-2 rounded-lg border text-sm focus:outline-none focus:ring-2 ${formErrors.brand
                   ? 'border-red-500 focus:ring-red-500 focus:border-red-500'
                   : 'border-slate-300 focus:ring-[#8A7CD9] focus:border-[#8A7CD9]'
-              }`}
+                }`}
             />
             <datalist id="daftar-brand">
               {brandTersedia.map((brand) => (

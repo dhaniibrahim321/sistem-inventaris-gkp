@@ -19,6 +19,7 @@ import {
 
 import { Button } from '../components/common'
 import ImportBarangMasukModal from '../components/ImportBarangMasukModal'
+import { cocokPencarian } from '../utils/brandHelpers'
 import {
   buatEntriRiwayat,
   tambahRiwayat,
@@ -36,16 +37,6 @@ import { simpanBarangMasuk } from '../services/barangMasukService'
 import * as stokService from '../services/stokService'
 
 const LIST_PAGE_SIZE = 30
-
-function cocokPencarian(item, keyword) {
-  const q = String(keyword || '').trim().toLowerCase()
-  if (!q) return true
-  const gabung = [item?.sku, item?.nama, item?.varian, item?.brand]
-    .filter(Boolean)
-    .join(' ')
-    .toLowerCase()
-  return q.split(/\s+/).every((kata) => gabung.includes(kata))
-}
 
 function cocokFilterTeks(nilaiField, kataKunci) {
   const q = String(kataKunci || '').trim().toLowerCase()
@@ -177,17 +168,6 @@ export default function BarangMasukPage({
     const start = (safeListPage - 1) * LIST_PAGE_SIZE
     return filteredItems.slice(start, start + LIST_PAGE_SIZE)
   }, [filteredItems, safeListPage])
-
-  const todayIso = todayISOString()
-
-  const koreksiOptions = useMemo(() => {
-    const sliced = koreksiBarangFiltered.slice(0, KOREKSI_MAX_OPTIONS)
-    if (koreksiBarangId && !sliced.some((b) => String(b.id) === String(koreksiBarangId))) {
-      const current = barangAktif.find((b) => String(b.id) === String(koreksiBarangId))
-      if (current) return [current, ...sliced]
-    }
-    return sliced
-  }, [koreksiBarangFiltered, koreksiBarangId, barangAktif])
 
   const todayIso = todayISOString()
 

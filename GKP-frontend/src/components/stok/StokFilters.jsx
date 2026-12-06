@@ -35,6 +35,10 @@ export default function StokFilters({
   mode,
   search,
   onSearchChange,
+  brandFilter = '',
+  onBrandFilterChange,
+  varianFilter = '',
+  onVarianFilterChange,
   bulanKedaluwarsa,
   onBulanChange,
   statusFilter,
@@ -77,6 +81,58 @@ export default function StokFilters({
                 </button>
               )}
             </div>
+
+            {onBrandFilterChange && (
+              <div className="relative w-full md:w-44">
+                <label htmlFor="filter-brand-stok" className="sr-only">
+                  Filter brand
+                </label>
+                <input
+                  id="filter-brand-stok"
+                  type="text"
+                  value={brandFilter}
+                  onChange={(e) => onBrandFilterChange(e.target.value)}
+                  placeholder="Filter brand..."
+                  className="w-full pl-3 pr-8 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#8A7CD9] focus:border-[#8A7CD9]"
+                />
+                {brandFilter && (
+                  <button
+                    type="button"
+                    onClick={() => onBrandFilterChange('')}
+                    aria-label="Hapus filter brand"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                  >
+                    <X size={14} />
+                  </button>
+                )}
+              </div>
+            )}
+
+            {onVarianFilterChange && (
+              <div className="relative w-full md:w-44">
+                <label htmlFor="filter-varian-stok" className="sr-only">
+                  Filter varian
+                </label>
+                <input
+                  id="filter-varian-stok"
+                  type="text"
+                  value={varianFilter}
+                  onChange={(e) => onVarianFilterChange(e.target.value)}
+                  placeholder="Filter varian..."
+                  className="w-full pl-3 pr-8 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#8A7CD9] focus:border-[#8A7CD9]"
+                />
+                {varianFilter && (
+                  <button
+                    type="button"
+                    onClick={() => onVarianFilterChange('')}
+                    aria-label="Hapus filter varian"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                  >
+                    <X size={14} />
+                  </button>
+                )}
+              </div>
+            )}
 
             {mode === STOK_MODES.RINGKASAN && (
               <div className="flex items-center gap-2 shrink-0">

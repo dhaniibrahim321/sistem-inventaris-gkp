@@ -14,6 +14,7 @@ const routes = [
   { prefix: '/barang-masuk', file: './barangMasukRoutes.js' },
   { prefix: '/penjualan', file: './penjualanRoutes.js' },
   { prefix: '/pergerakan', file: './pergerakanRoutes.js' },
+  { prefix: '/transfer', file: './transferRoutes.js' },
   { prefix: '/kloter', file: './kloterRoutes.js' },
 ]
 

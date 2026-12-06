@@ -22,7 +22,7 @@ async function getAll() {
         NULL AS importJenis,
         created_at AS sort_at
       FROM log_aktivitas
-      WHERE NOT (sku = 'IMPORT' AND jenis IN ('masuk', 'penjualan'))
+      WHERE NOT (sku = 'IMPORT' AND jenis IN ('masuk', 'penjualan', 'pergerakan', 'transfer'))
       UNION ALL
       SELECT
         CONCAT('import-', li.id_import) AS id,
@@ -49,6 +49,18 @@ async function getAll() {
             li.jumlah_barang_baru, ' barang baru, ',
             li.jumlah_kloter, ' kloter dibuat, total +',
             li.total_qty, ' pcs).'
+          )
+          WHEN 'pergerakan' THEN CONCAT(
+            'Import Pergerakan "', li.nama_file, '": ',
+            li.jumlah_baris, ' SKU (',
+            li.jumlah_kloter, ' kloter FIFO), total +',
+            li.total_qty, ' pcs dipindahkan dari Gudang ke Display.'
+          )
+          WHEN 'transfer_cabang' THEN CONCAT(
+            'Import Transfer Cabang "', li.nama_file, '": ',
+            li.jumlah_baris, ' SKU (',
+            li.jumlah_kloter, ' kloter FIFO), total -',
+            li.total_qty, ' pcs dikirim ke cabang.'
           )
           ELSE CONCAT(
             'Import Excel "', li.nama_file, '": ',
@@ -116,6 +128,7 @@ async function getAll() {
       JOIN kloter_stok k ON k.id_kloter = p.id_kloter
       JOIN barang b ON b.id_barang = k.id_barang
       JOIN users u ON u.id_user = p.id_user
+      WHERE (p.catatan IS NULL OR p.catatan NOT LIKE '[Import #%]%')
       UNION ALL
       SELECT
         CONCAT('opname-', o.id_opname) AS id,
@@ -178,6 +191,7 @@ async function getAll() {
       JOIN kloter_stok k ON k.id_kloter = ls.id_kloter
       JOIN barang b ON b.id_barang = k.id_barang
       JOIN users u ON u.id_user = ls.id_user
+      WHERE (ls.catatan IS NULL OR (ls.catatan NOT LIKE '[Import #%]%' AND ls.catatan NOT LIKE '[Transfer Cabang]%'))
     ) riwayat_gabungan
     ORDER BY sort_at DESC, dibuatPada DESC
   `)
@@ -287,6 +301,112 @@ async function getImportDetail(idImport, { page = 1, limit = 50, search = '' } =
        JOIN barang b ON b.id_barang = k.id_barang
        ${whereSql}
        ORDER BY p.id_penjualan ASC
+       LIMIT ? OFFSET ?`,
+      [...params, limit, offset]
+    )
+
+    return {
+      import_info: {
+        ...info,
+        jumlah_baris: Number(info.jumlah_baris || 0),
+        jumlah_barang_baru: Number(info.jumlah_barang_baru || 0),
+        jumlah_kloter: Number(info.jumlah_kloter || 0),
+        total_qty: Number(info.total_qty || 0),
+      },
+      items,
+      meta: {
+        page,
+        limit,
+        total_items: Number(total),
+        total_pages: Math.max(1, Math.ceil(Number(total) / limit)),
+      },
+    }
+  }
+
+  if (info.jenis === 'pergerakan') {
+    const tagPrefix = `[Import #${idImport}]%`
+    const where = ['p.catatan LIKE ?']
+    const params = [tagPrefix]
+    if (like) {
+      where.push('(b.sku LIKE ? OR b.nama_barang LIKE ? OR b.varian LIKE ? OR b.brand LIKE ? OR k.nama_kloter LIKE ?)')
+      params.push(like, like, like, like, like)
+    }
+    const whereSql = `WHERE ${where.join(' AND ')}`
+
+    const [[{ total }]] = await pool.query(
+      `SELECT COUNT(*) AS total
+       FROM log_pergerakan p
+       JOIN kloter_stok k ON k.id_kloter = p.id_kloter
+       JOIN barang b ON b.id_barang = k.id_barang
+       ${whereSql}`,
+      params
+    )
+
+    const [items] = await pool.query(
+      `SELECT p.id_pergerakan AS id, b.sku, b.nama_barang, b.varian, b.brand,
+              k.nama_kloter, p.jumlah_pindah AS jumlah,
+              DATE_FORMAT(p.tanggal_pindah, '%Y-%m-%d') AS tanggal_pindah,
+              DATE_FORMAT(k.tanggal_kedaluwarsa, '%Y-%m-%d') AS tanggal_kedaluwarsa,
+              p.catatan
+       FROM log_pergerakan p
+       JOIN kloter_stok k ON k.id_kloter = p.id_kloter
+       JOIN barang b ON b.id_barang = k.id_barang
+       ${whereSql}
+       ORDER BY p.id_pergerakan ASC
+       LIMIT ? OFFSET ?`,
+      [...params, limit, offset]
+    )
+
+    return {
+      import_info: {
+        ...info,
+        jumlah_baris: Number(info.jumlah_baris || 0),
+        jumlah_barang_baru: Number(info.jumlah_barang_baru || 0),
+        jumlah_kloter: Number(info.jumlah_kloter || 0),
+        total_qty: Number(info.total_qty || 0),
+      },
+      items,
+      meta: {
+        page,
+        limit,
+        total_items: Number(total),
+        total_pages: Math.max(1, Math.ceil(Number(total) / limit)),
+      },
+    }
+  }
+
+  if (info.jenis === 'transfer_cabang') {
+    const tagPrefix = `[Import #${idImport}]%`
+    const where = ['ls.catatan LIKE ?']
+    const params = [tagPrefix]
+    if (like) {
+      where.push('(b.sku LIKE ? OR b.nama_barang LIKE ? OR b.varian LIKE ? OR b.brand LIKE ? OR k.nama_kloter LIKE ?)')
+      params.push(like, like, like, like, like)
+    }
+    const whereSql = `WHERE ${where.join(' AND ')}`
+
+    const [[{ total }]] = await pool.query(
+      `SELECT COUNT(*) AS total
+       FROM log_stok ls
+       JOIN kloter_stok k ON k.id_kloter = ls.id_kloter
+       JOIN barang b ON b.id_barang = k.id_barang
+       ${whereSql}`,
+      params
+    )
+
+    const [items] = await pool.query(
+      `SELECT ls.id_log_stok AS id, b.sku, b.nama_barang, b.varian, b.brand,
+              k.nama_kloter,
+              ((ls.stok_gudang_lama - ls.stok_gudang_baru) + (ls.stok_display_lama - ls.stok_display_baru)) AS jumlah,
+              (ls.stok_gudang_lama - ls.stok_gudang_baru) AS dari_gudang,
+              (ls.stok_display_lama - ls.stok_display_baru) AS dari_display,
+              DATE_FORMAT(k.tanggal_kedaluwarsa, '%Y-%m-%d') AS tanggal_kedaluwarsa,
+              ls.catatan
+       FROM log_stok ls
+       JOIN kloter_stok k ON k.id_kloter = ls.id_kloter
+       JOIN barang b ON b.id_barang = k.id_barang
+       ${whereSql}
+       ORDER BY ls.id_log_stok ASC
        LIMIT ? OFFSET ?`,
       [...params, limit, offset]
     )

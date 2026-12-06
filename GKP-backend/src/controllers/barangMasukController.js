@@ -203,6 +203,8 @@ exports.importBarangMasuk = asyncHandler(async (req, res) => {
 
   const namaFile = requireString(body.nama_file, 'Nama file', { max: 255 })
   const tanggalMasuk = requireDate(body.tanggal_masuk, 'Tanggal masuk')
+  const sumberMasuk = optionalString(body.sumber_masuk, 'Sumber barang masuk', { max: 100 })
+  const catatanImport = optionalString(body.catatan_import, 'Catatan import', { max: 300 })
   const today = todayInAppTimezone()
   if (tanggalMasuk > today) {
     throw new AppError('Tanggal masuk tidak boleh melebihi tanggal hari ini.', 400)
@@ -293,6 +295,8 @@ exports.importBarangMasuk = asyncHandler(async (req, res) => {
     namaFile,
     hashFile,
     tanggalMasuk,
+    sumberMasuk,
+    catatanImport,
     items: normalizedItems,
     idUser: req.user.id_user,
     userNama: req.user.nama,

@@ -10,6 +10,7 @@ import DashboardPage from './pages/DashboardPage';
 import BarangPage from './pages/BarangPage';
 import BarangMasukPage from './pages/BarangMasukPage';
 import PergerakanPage from './pages/PergerakanPage';
+import TransferCabangPage from './pages/TransferCabangPage';
 import StokPage from './pages/StokPage';
 import StockOpnamePage from './pages/StockOpnamePage';
 import RiwayatPage from './pages/RiwayatPage';
@@ -74,6 +75,16 @@ async function refreshData() {
                 <PergerakanPage
                   barang={barang}
                   setBarang={setBarang}
+                  setRiwayat={setRiwayat}
+                />
+              }
+            />
+
+            <Route
+              path="/pergerakan/transfer-cabang"
+              element={
+                <TransferCabangPage
+                  barang={barang}
                   setRiwayat={setRiwayat}
                 />
               }

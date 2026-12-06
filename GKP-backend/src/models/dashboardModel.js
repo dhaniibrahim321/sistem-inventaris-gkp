@@ -161,6 +161,7 @@ async function aktivitasTerbaru(limit) {
        JOIN kloter_stok k ON k.id_kloter = p.id_kloter
        JOIN barang b ON b.id_barang = k.id_barang
        JOIN users u ON u.id_user = p.id_user
+       WHERE (p.catatan IS NULL OR p.catatan NOT LIKE '[Import #%]%')
        UNION ALL
        SELECT CONCAT('opname-', o.id_opname) AS id,
               o.id_opname AS sort_id,
@@ -203,6 +204,7 @@ async function aktivitasTerbaru(limit) {
        JOIN kloter_stok k ON k.id_kloter = ls.id_kloter
        JOIN barang b ON b.id_barang = k.id_barang
        JOIN users u ON u.id_user = ls.id_user
+       WHERE (ls.catatan IS NULL OR (ls.catatan NOT LIKE '[Import #%]%' AND ls.catatan NOT LIKE '[Transfer Cabang]%'))
      ) x
      ORDER BY x.created_at DESC, x.sort_id DESC
      LIMIT ?`,

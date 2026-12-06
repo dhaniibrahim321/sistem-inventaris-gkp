@@ -81,22 +81,40 @@ async function simpan({ tanggal, items, idUser }) {
       )
       idOpname.push(res.insertId)
 
+      const targetLokasi = item.target_lokasi === 'gudang' ? 'gudang' : 'display'
       if (selisih < 0) {
         const kekurangan = Math.abs(selisih)
-        const potongDisplay = Math.min(displayLama, kekurangan)
-        const displayBaru = displayLama - potongDisplay
-        const sisaKekurangan = kekurangan - potongDisplay
-        const gudangBaru = Math.max(0, gudangLama - sisaKekurangan)
+        let gudangBaru = gudangLama
+        let displayBaru = displayLama
+        if (targetLokasi === 'gudang') {
+          const potongGudang = Math.min(gudangLama, kekurangan)
+          gudangBaru = gudangLama - potongGudang
+          const sisaKekurangan = kekurangan - potongGudang
+          displayBaru = Math.max(0, displayLama - sisaKekurangan)
+        } else {
+          const potongDisplay = Math.min(displayLama, kekurangan)
+          displayBaru = displayLama - potongDisplay
+          const sisaKekurangan = kekurangan - potongDisplay
+          gudangBaru = Math.max(0, gudangLama - sisaKekurangan)
+        }
         await conn.query(
           'UPDATE kloter_stok SET stok_gudang = ?, stok_display = ? WHERE id_kloter = ?',
           [gudangBaru, displayBaru, item.id_kloter]
         )
       } else if (selisih > 0) {
-        const displayBaru = displayLama + selisih
-        await conn.query(
-          'UPDATE kloter_stok SET stok_display = ? WHERE id_kloter = ?',
-          [displayBaru, item.id_kloter]
-        )
+        if (targetLokasi === 'gudang') {
+          const gudangBaru = gudangLama + selisih
+          await conn.query(
+            'UPDATE kloter_stok SET stok_gudang = ? WHERE id_kloter = ?',
+            [gudangBaru, item.id_kloter]
+          )
+        } else {
+          const displayBaru = displayLama + selisih
+          await conn.query(
+            'UPDATE kloter_stok SET stok_display = ? WHERE id_kloter = ?',
+            [displayBaru, item.id_kloter]
+          )
+        }
       }
     }
 

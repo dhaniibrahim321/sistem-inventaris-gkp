@@ -36,10 +36,20 @@ const simpan = asyncHandler(async (req, res) => {
       it?.stok_sistem_total !== undefined && it?.stok_sistem_total !== null
         ? requireNonNegativeInt(it.stok_sistem_total, `items[${i}].stok_sistem_total`)
         : null
+    const targetLokasiRaw = it?.target_lokasi ? String(it.target_lokasi).toLowerCase().trim() : 'display'
+    if (targetLokasiRaw !== 'display' && targetLokasiRaw !== 'gudang') {
+      throw new AppError(`items[${i}].target_lokasi harus 'display' atau 'gudang'.`, 400)
+    }
     const catatan = it?.catatan ? String(it.catatan).slice(0, 500) : null
     if (dilihat.has(idKloter)) throw new AppError(`Kloter ${idKloter} muncul lebih dari sekali.`, 400)
     dilihat.add(idKloter)
-    return { id_kloter: idKloter, stok_fisik: fisik, stok_sistem_total: stokSistemTotal, catatan }
+    return {
+      id_kloter: idKloter,
+      stok_fisik: fisik,
+      stok_sistem_total: stokSistemTotal,
+      target_lokasi: targetLokasiRaw,
+      catatan,
+    }
   })
 
   const data = await model.simpan({ tanggal, items: bersih, idUser: req.user.id_user })

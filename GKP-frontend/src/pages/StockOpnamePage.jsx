@@ -32,9 +32,16 @@ function getStatus(selisih) {
   return 'lebih'
 }
 
-function hitungStokBaruOpname(gudangLama, displayLama, selisih) {
+function hitungStokBaruOpname(gudangLama, displayLama, selisih, lokasi = 'display') {
   if (selisih < 0) {
     const kekurangan = Math.abs(selisih)
+    if (lokasi === 'gudang') {
+      const potongGudang = Math.min(gudangLama, kekurangan)
+      const gudangBaru = gudangLama - potongGudang
+      const sisaKekurangan = kekurangan - potongGudang
+      const displayBaru = Math.max(0, displayLama - sisaKekurangan)
+      return { stokGudang: gudangBaru, stokDisplay: displayBaru }
+    }
     const potongDisplay = Math.min(displayLama, kekurangan)
     const displayBaru = displayLama - potongDisplay
     const sisaKekurangan = kekurangan - potongDisplay
@@ -42,6 +49,9 @@ function hitungStokBaruOpname(gudangLama, displayLama, selisih) {
     return { stokGudang: gudangBaru, stokDisplay: displayBaru }
   }
   if (selisih > 0) {
+    if (lokasi === 'gudang') {
+      return { stokGudang: gudangLama + selisih, stokDisplay: displayLama }
+    }
     return { stokGudang: gudangLama, stokDisplay: displayLama + selisih }
   }
   return { stokGudang: gudangLama, stokDisplay: displayLama }
@@ -128,9 +138,11 @@ export default function StockOpnamePage({ barang = [], setBarang, setRiwayat }) 
   // Kloter yang dipilih per baris: { [idBarang]: idKloter }
   const [pilihanKloter, setPilihanKloter] = useState({})
 
-  // Stok fisik per (barang, kloter): { 'idBarang:idKloter': '12' }
+  // Stok fisik per barang: { [idBarang]: '12' }
   const [stokFisik, setStokFisik] = useState({})
-  // Keterangan dropdown & detail catatan opsional per (barang, kloter)
+  // Lokasi penyesuaian saat ada selisih: { [idBarang]: 'display' | 'gudang' }
+  const [lokasiPenyesuaian, setLokasiPenyesuaian] = useState({})
+  // Keterangan dropdown & detail catatan opsional per barang
   const [alasanOpname, setAlasanOpname] = useState({})
   const [keteranganOpname, setKeteranganOpname] = useState({})
   const [successSummary, setSuccessSummary] = useState(null)
@@ -138,6 +150,10 @@ export default function StockOpnamePage({ barang = [], setBarang, setRiwayat }) 
   function handleFisikChange(inputKey, value) {
     setSuccessSummary(null)
     setStokFisik((prev) => ({ ...prev, [inputKey]: value }))
+  }
+
+  function handleLokasiChange(inputKey, value) {
+    setLokasiPenyesuaian((prev) => ({ ...prev, [inputKey]: value }))
   }
 
   function handleAlasanChange(inputKey, value) {
@@ -191,6 +207,7 @@ export default function StockOpnamePage({ barang = [], setBarang, setRiwayat }) 
       const kloterKurangCukup = Boolean(
         valid && selisih < 0 && kloter && Math.abs(selisih) > kloterTotal
       )
+      const lokasi = inputKey ? lokasiPenyesuaian[inputKey] ?? 'display' : 'display'
       const alasan = inputKey ? String(alasanOpname[inputKey] ?? '').trim() : ''
       const detail = inputKey ? String(keteranganOpname[inputKey] ?? '').trim() : ''
       const catatan = [alasan, detail].filter(Boolean).join(' — ')
@@ -207,6 +224,7 @@ export default function StockOpnamePage({ barang = [], setBarang, setRiwayat }) 
         totalStok,
         fisik,
         selisih,
+        lokasi,
         kloterKurangCukup,
         catatan,
         status: valid ? getStatus(selisih) : null,
@@ -214,7 +232,7 @@ export default function StockOpnamePage({ barang = [], setBarang, setRiwayat }) 
         invalid,
       }
     })
-  }, [barangAktif, pilihanKloter, stokFisik, alasanOpname, keteranganOpname])
+  }, [barangAktif, pilihanKloter, stokFisik, lokasiPenyesuaian, alasanOpname, keteranganOpname])
 
   const filteredRows = useMemo(() => {
     return rows.filter((row) => {
@@ -260,6 +278,7 @@ export default function StockOpnamePage({ barang = [], setBarang, setRiwayat }) 
           id_kloter: Number(row.kloter.id),
           stok_fisik: Number(row.fisik),
           stok_sistem_total: Number(row.totalStok),
+          target_lokasi: row.lokasi,
           catatan: row.catatan ? String(row.catatan).trim() : null,
         })),
       }
@@ -281,7 +300,8 @@ export default function StockOpnamePage({ barang = [], setBarang, setRiwayat }) 
           const hasil = hitungStokBaruOpname(
             row.kloter.stokGudang,
             row.kloter.stokDisplay,
-            row.selisih
+            row.selisih,
+            row.lokasi
           )
           next = setStokKloter(next, row.id, row.kloter.id, hasil)
         })
@@ -307,7 +327,7 @@ export default function StockOpnamePage({ barang = [], setBarang, setRiwayat }) 
               kloter: row.kloter.nomor,
               keterangan:
                 `Kloter ${row.kloter.nomor}: total stok sistem ${row.totalStok} → stok fisik ${row.fisik}. ` +
-                `Selisih opname: ${tandaSelisih} ${satuan} (${row.status}). ` +
+                `Selisih opname: ${tandaSelisih} ${satuan} (${row.status}${row.selisih !== 0 ? ` — ke ${row.lokasi === 'gudang' ? 'Gudang' : 'Display'}` : ''}). ` +
                 `Tanggal opname: ${tanggal}.` +
                 (row.catatan ? ` Keterangan: ${row.catatan}` : ''),
             })
@@ -326,6 +346,11 @@ export default function StockOpnamePage({ barang = [], setBarang, setRiwayat }) 
 
     // Hapus hanya isian yang baru disimpan.
     setStokFisik((prev) => {
+      const sisa = { ...prev }
+      rowsDiisi.forEach((row) => delete sisa[row.inputKey])
+      return sisa
+    })
+    setLokasiPenyesuaian((prev) => {
       const sisa = { ...prev }
       rowsDiisi.forEach((row) => delete sisa[row.inputKey])
       return sisa
@@ -599,20 +624,52 @@ export default function StockOpnamePage({ barang = [], setBarang, setRiwayat }) 
       key: 'fisik',
       label: 'Stok Fisik',
       render: (_, row) => (
-        <input
-          type="number"
-          min="0"
-          step="1"
-          value={row.inputKey ? stokFisik[row.inputKey] ?? '' : ''}
-          onChange={(e) => handleFisikChange(row.inputKey, e.target.value)}
-          placeholder="0"
-          disabled={!row.kloter}
-          aria-label={`Stok fisik ${row.nama}`}
-          aria-invalid={row.invalid}
-          className={`w-24 px-2.5 py-1.5 rounded-lg border text-sm disabled:bg-slate-100 disabled:cursor-not-allowed ${focusClass} ${
-            row.invalid ? 'border-red-500' : 'border-slate-300'
-          }`}
-        />
+        <div className="flex items-center gap-2">
+          <input
+            type="number"
+            min="0"
+            step="1"
+            value={row.inputKey ? stokFisik[row.inputKey] ?? '' : ''}
+            onChange={(e) => handleFisikChange(row.inputKey, e.target.value)}
+            placeholder="0"
+            disabled={!row.kloter}
+            aria-label={`Stok fisik ${row.nama}`}
+            aria-invalid={row.invalid}
+            className={`w-20 px-2.5 py-1.5 rounded-lg border text-sm disabled:bg-slate-100 disabled:cursor-not-allowed ${focusClass} ${
+              row.invalid ? 'border-red-500' : 'border-slate-300'
+            }`}
+          />
+          {row.hasInput && row.selisih !== 0 && (
+            <div
+              className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs"
+              role="group"
+              aria-label={`Lokasi penyesuaian ${row.nama}`}
+            >
+              <button
+                type="button"
+                onClick={() => handleLokasiChange(row.inputKey, 'gudang')}
+                className={`px-2 py-1 rounded-md font-medium transition ${
+                  row.lokasi === 'gudang'
+                    ? 'bg-[#8A7CD9] text-white shadow-sm'
+                    : 'text-slate-600 hover:bg-slate-100'
+                }`}
+              >
+                Gudang
+              </button>
+              <button
+                type="button"
+                onClick={() => handleLokasiChange(row.inputKey, 'display')}
+                className={`px-2 py-1 rounded-md font-medium transition ${
+                  row.lokasi === 'display'
+                    ? 'bg-[#8A7CD9] text-white shadow-sm'
+                    : 'text-slate-600 hover:bg-slate-100'
+                }`}
+              >
+                Display
+              </button>
+            </div>
+          )}
+        </div>
       ),
     },
     {

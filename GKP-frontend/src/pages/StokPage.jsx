@@ -1278,16 +1278,6 @@ export default function StokBarangPage({
 
         {mode === STOK_MODES.KEDALUWARSA && (
           <div className="flex flex-wrap items-center gap-2.5">
-            {kloterMendesakRows.length > kloterExpiredRows.length && (
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => bukaModalTarik(kloterMendesakRows.slice(0, 5000))}
-              >
-                <PackageMinus size={16} className="mr-1.5" />
-                Tarik Semua ≤ 3 Bln ({kloterMendesakRows.length})
-              </Button>
-            )}
             <Button
               type="button"
               variant="danger"

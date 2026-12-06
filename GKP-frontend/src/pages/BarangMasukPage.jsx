@@ -14,11 +14,11 @@ import {
   FileSpreadsheet,
   ChevronLeft,
   ChevronRight,
+  X,
 } from 'lucide-react'
 
 import { Button } from '../components/common'
 import ImportBarangMasukModal from '../components/ImportBarangMasukModal'
-import { cocokPencarian } from '../utils/brandHelpers'
 import {
   buatEntriRiwayat,
   tambahRiwayat,
@@ -36,6 +36,23 @@ import { simpanBarangMasuk } from '../services/barangMasukService'
 import * as stokService from '../services/stokService'
 
 const LIST_PAGE_SIZE = 30
+
+function cocokPencarian(item, keyword) {
+  const q = String(keyword || '').trim().toLowerCase()
+  if (!q) return true
+  const gabung = [item?.sku, item?.nama, item?.varian, item?.brand]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase()
+  return q.split(/\s+/).every((kata) => gabung.includes(kata))
+}
+
+function cocokFilterTeks(nilaiField, kataKunci) {
+  const q = String(kataKunci || '').trim().toLowerCase()
+  if (!q) return true
+  const teks = String(nilaiField || '').toLowerCase()
+  return q.split(/\s+/).every((kata) => teks.includes(kata))
+}
 
 const inputClass =
   'w-full rounded-lg border bg-white py-2.5 text-sm outline-none transition ' +
@@ -106,6 +123,8 @@ export default function BarangMasukPage({
     barangAktif.find((item) => item.id === barangIdAwal) || null
 
   const [search, setSearch] = useState('')
+  const [brandFilter, setBrandFilter] = useState('')
+  const [varianFilter, setVarianFilter] = useState('')
   const [listPage, setListPage] = useState(1)
   const [selectedId, setSelectedId] = useState(
     barangAwal ? barangAwal.id : null
@@ -144,8 +163,13 @@ export default function BarangMasukPage({
   const satuan = selectedItem?.satuan || 'pcs'
 
   const filteredItems = useMemo(() => {
-    return barangAktif.filter((item) => cocokPencarian(item, search))
-  }, [barangAktif, search])
+    return barangAktif.filter(
+      (item) =>
+        cocokPencarian(item, search) &&
+        cocokFilterTeks(item.brand, brandFilter) &&
+        cocokFilterTeks(item.varian, varianFilter)
+    )
+  }, [barangAktif, search, brandFilter, varianFilter])
 
   const totalListPages = Math.max(1, Math.ceil(filteredItems.length / LIST_PAGE_SIZE))
   const safeListPage = Math.min(listPage, totalListPages)
@@ -435,27 +459,91 @@ export default function BarangMasukPage({
           </div>
 
           <div className="p-5">
-            <div className="relative">
-              <Search
-                size={19}
-                className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
-              />
+            <div className="space-y-2.5">
+              <div className="relative">
+                <Search
+                  size={19}
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
+                />
 
-              <label htmlFor="search-barang-masuk" className="sr-only">
-                Cari nama barang atau SKU
-              </label>
+                <label htmlFor="search-barang-masuk" className="sr-only">
+                  Cari nama barang atau SKU
+                </label>
 
-              <input
-                id="search-barang-masuk"
-                type="text"
-                value={search}
-                onChange={(e) => {
-                  setSearch(e.target.value)
-                  setListPage(1)
-                }}
-                placeholder="Cari nama barang atau SKU..."
-                className={`${inputClass} border-gray-300 pl-10 pr-4`}
-              />
+                <input
+                  id="search-barang-masuk"
+                  type="text"
+                  value={search}
+                  onChange={(e) => {
+                    setSearch(e.target.value)
+                    setListPage(1)
+                  }}
+                  placeholder="Cari nama barang atau SKU..."
+                  className={`${inputClass} border-gray-300 pl-10 pr-4`}
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="relative">
+                  <label htmlFor="filter-brand-masuk" className="sr-only">
+                    Filter brand
+                  </label>
+                  <input
+                    id="filter-brand-masuk"
+                    type="text"
+                    value={brandFilter}
+                    onChange={(e) => {
+                      setBrandFilter(e.target.value)
+                      setListPage(1)
+                    }}
+                    placeholder="Filter brand (ketik manual)..."
+                    className="w-full rounded-lg border border-gray-300 bg-white py-2 pl-3 pr-8 text-sm outline-none transition focus:border-[#8A7CD9] focus:ring-2 focus:ring-[#8A7CD9]/20"
+                  />
+                  {brandFilter && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBrandFilter('')
+                        setListPage(1)
+                      }}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                      aria-label="Hapus filter brand"
+                    >
+                      <X size={14} />
+                    </button>
+                  )}
+                </div>
+
+                <div className="relative">
+                  <label htmlFor="filter-varian-masuk" className="sr-only">
+                    Filter varian
+                  </label>
+                  <input
+                    id="filter-varian-masuk"
+                    type="text"
+                    value={varianFilter}
+                    onChange={(e) => {
+                      setVarianFilter(e.target.value)
+                      setListPage(1)
+                    }}
+                    placeholder="Filter varian (ketik manual)..."
+                    className="w-full rounded-lg border border-gray-300 bg-white py-2 pl-3 pr-8 text-sm outline-none transition focus:border-[#8A7CD9] focus:ring-2 focus:ring-[#8A7CD9]/20"
+                  />
+                  {varianFilter && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setVarianFilter('')
+                        setListPage(1)
+                      }}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                      aria-label="Hapus filter varian"
+                    >
+                      <X size={14} />
+                    </button>
+                  )}
+                </div>
+              </div>
             </div>
 
             <div className="mt-4 max-h-[500px] space-y-3 overflow-y-auto">
@@ -498,17 +586,15 @@ export default function BarangMasukPage({
                       }`}
                     >
                       <div className="flex items-center gap-4">
-                        <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-gray-100">
-                          {item.gambar ? (
+                        {item.gambar && (
+                          <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-gray-100">
                             <img
                               src={item.gambar}
                               alt={item.nama}
                               className="h-full w-full object-cover"
                             />
-                          ) : (
-                            <Package size={25} className="text-gray-400" />
-                          )}
-                        </div>
+                          </div>
+                        )}
 
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-1.5">

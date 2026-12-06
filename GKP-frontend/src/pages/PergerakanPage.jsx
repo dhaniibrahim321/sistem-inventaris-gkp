@@ -23,7 +23,7 @@ import ImportPergerakanModal from '../components/ImportPergerakanModal'
 import { transferKloterGudangKeDisplay } from '../services/barangService'
 import { getRiwayat } from '../services/api'
 import { getKloterList, kloterDefault } from '../utils/kloterHelpers'
-import { formatTanggal, todayISOString } from '../utils/dateHelpers'
+import { formatBulanTahun, todayISOString } from '../utils/dateHelpers'
 import { getDaftarStok } from '../services/stokService'
 import { simpanPergerakanBatch } from '../services/pergerakanService'
 import { cocokPencarian } from '../utils/brandHelpers'
@@ -806,7 +806,7 @@ export default function PergerakanPage({
                         >
                           {row.kloterList.map((k) => (
                             <option key={k.id} value={String(k.id)}>
-                              Kloter {k.nomor} — Exp. {k.tanggalKadaluarsa ? formatTanggal(k.tanggalKadaluarsa) : 'Belum diisi'} (Gudang: {k.stokGudang})
+                              Kloter {k.nomor} — Exp. {k.tanggalKadaluarsa ? formatBulanTahun(k.tanggalKadaluarsa) : 'Belum diisi'} (Gudang: {k.stokGudang})
                             </option>
                           ))}
                         </select>
@@ -850,7 +850,7 @@ export default function PergerakanPage({
 
                       {row.isExpired && (
                         <p className="text-[11px] font-medium text-rose-700">
-                          Kloter {row.kloter.nomor} sudah kedaluwarsa ({formatTanggal(row.kloter.tanggalKadaluarsa)}) dan tidak dapat dipindahkan ke display.
+                          Kloter {row.kloter.nomor} sudah kedaluwarsa ({formatBulanTahun(row.kloter.tanggalKadaluarsa)}) dan tidak dapat dipindahkan ke display.
                         </p>
                       )}
                       {!row.isExpired && row.qtyInvalid && (

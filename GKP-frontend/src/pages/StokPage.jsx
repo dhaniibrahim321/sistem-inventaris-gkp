@@ -33,7 +33,12 @@ import {
   hapusKloterBarang,
 } from '../services/barangService'
 import { buatEntriRiwayat, tambahRiwayat } from '../services/riwayatService'
-import { formatTanggal, sisaHari } from '../utils/dateHelpers'
+import {
+  bulanKeAkhirBulanISO,
+  formatBulanTahun,
+  keBulanInput,
+  sisaHari,
+} from '../utils/dateHelpers'
 import { BATAS_KEDALUWARSA_HARI } from '../utils/stokHelpers'
 import { cocokPencarian } from '../utils/brandHelpers'
 import {
@@ -427,11 +432,7 @@ export default function StokBarangPage({
   function isiFormDariKloter(kloter) {
     setStokGudang(kloter ? String(kloter.stokGudang) : '')
     setStokDisplay(kloter ? String(kloter.stokDisplay) : '')
-    setTanggalKedaluwarsa(
-      kloter?.tanggalKadaluarsa
-        ? String(kloter.tanggalKadaluarsa).slice(0, 10)
-        : ''
-    )
+    setTanggalKedaluwarsa(keBulanInput(kloter?.tanggalKadaluarsa))
     setJumlahKurang('')
     setAlasanKurang('')
     setError('')
@@ -523,7 +524,7 @@ export default function StokBarangPage({
       await stokService.sesuaikanStokKloter(modalKloter.id, {
         stok_gudang: gudang,
         stok_display: display,
-        tanggal_kedaluwarsa: tanggalKedaluwarsa || null,
+        tanggal_kedaluwarsa: bulanKeAkhirBulanISO(tanggalKedaluwarsa) || null,
         catatan: catatan.trim() || undefined,
       })
       await muatDataStok()
@@ -836,7 +837,7 @@ export default function StokBarangPage({
             kloter: kloter.nomor,
             keterangan:
               `Kloter ${kloter.nomor} dihapus dari Stok Barang. ` +
-              `Tanggal kedaluwarsa: ${formatTanggal(kloter.tanggalKadaluarsa)}${status}. ` +
+              `Kedaluwarsa: ${formatBulanTahun(kloter.tanggalKadaluarsa)}${status}. ` +
               `Stok yang ikut terhapus: Gudang ${kloter.stokGudang}, Display ${kloter.stokDisplay}.`,
           })
         )

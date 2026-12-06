@@ -26,7 +26,7 @@ import {
   cekHashImportBarangMasuk,
   importBarangMasukExcel,
 } from '../services/barangMasukService'
-import { formatTanggal, todayISOString } from '../utils/dateHelpers'
+import { formatBulanTahun, formatTanggal, todayISOString } from '../utils/dateHelpers'
 
 const PAGE_SIZE = 50
 const MAX_IMPORT_ROWS = 25000
@@ -901,7 +901,7 @@ export default function ImportBarangMasukModal({
                                 <td className="px-3 py-2 whitespace-nowrap">
                                   {row.tanggalKedaluwarsa ? (
                                     <span className="text-slate-700">
-                                      {formatTanggal(row.tanggalKedaluwarsa)}
+                                      {formatBulanTahun(row.tanggalKedaluwarsa)}
                                     </span>
                                   ) : row.edRaw ? (
                                     <span className="text-rose-600">{row.edRaw}</span>

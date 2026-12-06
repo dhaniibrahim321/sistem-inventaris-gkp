@@ -10,7 +10,7 @@ import {
 } from 'lucide-react'
 import { Badge, Button } from './common'
 import { getRiwayatImportDetail } from '../services/api'
-import { formatTanggal } from '../utils/dateHelpers'
+import { formatBulanTahun, formatTanggal } from '../utils/dateHelpers'
 
 const PAGE_SIZE = 50
 
@@ -150,7 +150,7 @@ export default function RiwayatImportDetailModal({ importId, onClose }) {
                 row.nama_kloter || '-',
                 row.jumlah ?? 0,
                 formatTanggal(row.tanggal_masuk || row.tanggal_pindah),
-                row.tanggal_kedaluwarsa ? formatTanggal(row.tanggal_kedaluwarsa) : 'Belum diisi',
+                row.tanggal_kedaluwarsa ? formatBulanTahun(row.tanggal_kedaluwarsa) : 'Belum diisi',
                 row.catatan || '-',
               ]
       )
@@ -380,7 +380,7 @@ export default function RiwayatImportDetailModal({ importId, onClose }) {
                       <>
                         <td className="px-4 py-2.5 text-slate-600 whitespace-nowrap">
                           {row.tanggal_kedaluwarsa
-                            ? formatTanggal(row.tanggal_kedaluwarsa)
+                            ? formatBulanTahun(row.tanggal_kedaluwarsa)
                             : 'Belum diisi'}
                         </td>
                         <td className="px-4 py-2.5 text-slate-500 max-w-xs truncate">

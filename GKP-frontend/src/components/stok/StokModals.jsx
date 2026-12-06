@@ -1,6 +1,6 @@
 import { AlertTriangle, Info, PackageMinus, Pencil, Trash2, X } from 'lucide-react'
 import { Button, Input, Modal, Textarea } from '../common'
-import { formatTanggal, sisaHari } from '../../utils/dateHelpers'
+import { formatBulanTahun, sisaHari } from '../../utils/dateHelpers'
 
 const ALASAN_PENGURANGAN = [
   'Retur ke Supplier',
@@ -42,7 +42,7 @@ export function BannerKloterFokus({ item, kloter, onEdit, onHapus, onTutup }) {
         {sudahLewat
           ? 'sudah kedaluwarsa'
           : `akan kedaluwarsa ${sisa} hari lagi`}{' '}
-        ({formatTanggal(kloter.tanggalKadaluarsa)}). Edit atau hapus kloter ini.
+        ({formatBulanTahun(kloter.tanggalKadaluarsa)}). Edit atau hapus kloter ini.
       </p>
 
       <div className="flex items-center gap-2">
@@ -84,7 +84,7 @@ function KloterSelect({ list, value, onChange }) {
       >
         {list.map((k) => (
           <option key={k.id} value={String(k.id)}>
-            Kloter {k.nomor} — Exp. {formatTanggal(k.tanggalKadaluarsa)}
+            Kloter {k.nomor} — Exp. {formatBulanTahun(k.tanggalKadaluarsa)}
           </option>
         ))}
       </select>
@@ -179,9 +179,9 @@ export default function StokModals({
             />
 
             <Input
-              label="Tanggal Kedaluwarsa (Opsional)"
+              label="Bulan & Tahun Kedaluwarsa (Opsional)"
               name="edit-tanggal-kedaluwarsa"
-              type="date"
+              type="month"
               value={tanggalKedaluwarsa}
               onChange={(e) => setTanggalKedaluwarsa(e.target.value)}
             />
@@ -479,7 +479,7 @@ export default function StokModals({
                         {row.varian ? ` (${row.varian})` : ''}
                       </p>
                       <p className="text-slate-500">
-                        {row.namaKloter} • Exp. {formatTanggal(row.tanggalKadaluarsa)} •{' '}
+                        {row.namaKloter} • Exp. {formatBulanTahun(row.tanggalKadaluarsa)} •{' '}
                         <span className="font-semibold text-slate-700 tabular-nums">
                           {row.stokGudang + row.stokDisplay} pcs
                         </span>{' '}
@@ -570,7 +570,7 @@ export default function StokModals({
               <div className="flex justify-between">
                 <span className="text-slate-500">Tanggal kedaluwarsa</span>
                 <strong className="text-slate-800">
-                  {formatTanggal(modalKloter.tanggalKadaluarsa)}
+                  {formatBulanTahun(modalKloter.tanggalKadaluarsa)}
                 </strong>
               </div>
               <div className="flex justify-between">

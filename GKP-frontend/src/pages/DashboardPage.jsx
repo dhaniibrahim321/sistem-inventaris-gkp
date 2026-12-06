@@ -19,6 +19,7 @@ import {
 } from 'lucide-react'
 
 import {
+  formatBulanTahun,
   formatTanggal,
   sisaHari,
   todayISOString,
@@ -1019,7 +1020,7 @@ export default function DashboardPage({ barang = [], riwayat = [] }) {
                   <br />
                   <span>
                     SKU: {item.sku} • Exp.{' '}
-                    {formatTanggal(kloter.tanggalKadaluarsa)}
+                    {formatBulanTahun(kloter.tanggalKadaluarsa)}
                   </span>
                 </>
               }

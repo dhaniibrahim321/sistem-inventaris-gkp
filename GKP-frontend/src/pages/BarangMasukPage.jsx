@@ -32,7 +32,12 @@ import {
   getStokView,
   nomorKloterBerikutnya,
 } from '../utils/kloterHelpers'
-import { formatTanggal, todayISOString } from '../utils/dateHelpers'
+import {
+  bulanKeAkhirBulanISO,
+  formatBulanTahun,
+  keBulanInput,
+  todayISOString,
+} from '../utils/dateHelpers'
 import { simpanBarangMasuk } from '../services/barangMasukService'
 import * as stokService from '../services/stokService'
 
@@ -224,8 +229,9 @@ export default function BarangMasukPage({
       }
     }
 
-    if (modeKloter === 'baru' && !tanggalKadaluarsa) {
-      errs.tanggalKadaluarsa = 'Tanggal kedaluwarsa wajib dipilih.'
+    const expDateCek = bulanKeAkhirBulanISO(tanggalKadaluarsa)
+    if (modeKloter === 'baru' && !expDateCek) {
+      errs.tanggalKadaluarsa = 'Bulan & tahun kedaluwarsa wajib dipilih.'
     }
 
     if (!tanggalMasuk) {
@@ -234,12 +240,12 @@ export default function BarangMasukPage({
 
     if (
       modeKloter === 'baru' &&
-      tanggalKadaluarsa &&
+      expDateCek &&
       tanggalMasuk &&
-      tanggalKadaluarsa <= tanggalMasuk
+      expDateCek <= tanggalMasuk
     ) {
       errs.tanggalKadaluarsa =
-        'Tanggal kedaluwarsa harus setelah tanggal masuk.'
+        'Bulan kedaluwarsa harus setelah tanggal masuk.'
     }
 
     return errs
@@ -271,7 +277,7 @@ export default function BarangMasukPage({
 
     const expDate = (isKloterAda || isKloterKurangi) && kloterAdaObj?.tanggalKadaluarsa
       ? kloterAdaObj.tanggalKadaluarsa
-      : tanggalKadaluarsa
+      : bulanKeAkhirBulanISO(tanggalKadaluarsa)
 
     try {
       if (isKloterKurangi && kloterAdaObj) {
@@ -382,7 +388,7 @@ export default function BarangMasukPage({
                   isKloterAda ? `Penambahan ke Kloter ${kloterNomor}` : `Kloter ${kloterNomor}`
                 }). ` +
                 `Tanggal masuk: ${tanggalMasuk}. ` +
-                `Tanggal kedaluwarsa: ${expDate}. ` +
+                `Kedaluwarsa: ${formatBulanTahun(expDate)}. ` +
                 `Stok gudang ${stokView.gudang} → ${
                   stokView.gudang + jumlahMasuk
                 }.` +
@@ -803,7 +809,9 @@ export default function BarangMasukPage({
                                   const pertama = selectedItem.kloter[0]
                                   setIdKloterTerpilih(String(pertama.id))
                                   if (pertama.tanggalKadaluarsa) {
-                                    setTanggalKadaluarsa(pertama.tanggalKadaluarsa)
+                                    setTanggalKadaluarsa(keBulanInput(pertama.tanggalKadaluarsa))
+                                  } else {
+                                    setTanggalKadaluarsa('')
                                   }
                                 }
                               }}
@@ -825,7 +833,9 @@ export default function BarangMasukPage({
                                   const pertama = selectedItem.kloter[0]
                                   setIdKloterTerpilih(String(pertama.id))
                                   if (pertama.tanggalKadaluarsa) {
-                                    setTanggalKadaluarsa(pertama.tanggalKadaluarsa)
+                                    setTanggalKadaluarsa(keBulanInput(pertama.tanggalKadaluarsa))
+                                  } else {
+                                    setTanggalKadaluarsa('')
                                   }
                                 }
                               }}
@@ -853,14 +863,16 @@ export default function BarangMasukPage({
                                   (itemK) => String(itemK.id) === val
                                 )
                                 if (k?.tanggalKadaluarsa) {
-                                  setTanggalKadaluarsa(k.tanggalKadaluarsa)
+                                  setTanggalKadaluarsa(keBulanInput(k.tanggalKadaluarsa))
+                                } else {
+                                  setTanggalKadaluarsa('')
                                 }
                               }}
                               className={`${inputClass} px-3 py-2 border-slate-300`}
                             >
                               {selectedItem.kloter.map((k) => (
                                 <option key={k.id} value={String(k.id)}>
-                                  Kloter {k.nomor} — Stok Gudang: {k.stokGudang} {satuan} — Exp: {k.tanggalKadaluarsa ? formatTanggal(k.tanggalKadaluarsa) : 'ED belum diisi'}
+                                  Kloter {k.nomor} — Stok Gudang: {k.stokGudang} {satuan} — Exp: {k.tanggalKadaluarsa ? formatBulanTahun(k.tanggalKadaluarsa) : 'ED belum diisi'}
                                 </option>
                               ))}
                             </select>
@@ -922,7 +934,7 @@ export default function BarangMasukPage({
                         htmlFor="tanggal-kedaluwarsa"
                         className="mb-2 block text-sm font-medium text-gray-700"
                       >
-                        Tanggal Kedaluwarsa {modeKloter !== 'baru' ? '(Mengikuti Kloter)' : ''}
+                        Bulan &amp; Tahun Kedaluwarsa {modeKloter !== 'baru' ? '(Mengikuti Kloter)' : ''}
                       </label>
 
                       <div className="relative">
@@ -933,7 +945,7 @@ export default function BarangMasukPage({
 
                         <input
                           id="tanggal-kedaluwarsa"
-                          type="date"
+                          type="month"
                           value={tanggalKadaluarsa}
                           disabled={modeKloter !== 'baru'}
                           onChange={(e) =>

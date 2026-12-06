@@ -16,6 +16,37 @@ export function formatTanggal(dateStr) {
   return `${d.getDate()} ${NAMA_BULAN_SINGKAT[d.getMonth()]} ${d.getFullYear()}`
 }
 
+export function formatBulanTahun(dateStr) {
+  if (!dateStr) return '-'
+  const raw = String(dateStr).trim()
+  const match = raw.match(/^(\d{4})-(\d{2})/)
+  if (match) {
+    const tahun = Number(match[1])
+    const bulanIdx = Number(match[2]) - 1
+    if (bulanIdx >= 0 && bulanIdx < 12) {
+      return `${NAMA_BULAN_SINGKAT[bulanIdx]} ${tahun}`
+    }
+  }
+  const d = new Date(dateStr)
+  if (Number.isNaN(d.getTime())) return '-'
+  return `${NAMA_BULAN_SINGKAT[d.getMonth()]} ${d.getFullYear()}`
+}
+
+export function keBulanInput(dateStr) {
+  if (!dateStr) return ''
+  const match = String(dateStr).trim().match(/^(\d{4})-(\d{2})/)
+  return match ? `${match[1]}-${match[2]}` : ''
+}
+
+export function bulanKeAkhirBulanISO(value) {
+  if (!value) return ''
+  const raw = String(value).trim()
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw
+  const match = raw.match(/^(\d{4})-(\d{2})$/)
+  if (!match) return ''
+  return akhirBulanISO(Number(match[1]), Number(match[2]))
+}
+
 export function formatTanggalIndonesia(date = new Date()) {
   return `${NAMA_HARI[date.getDay()]}, ${date.getDate()} ${NAMA_BULAN_PANJANG[date.getMonth()]} ${date.getFullYear()}`
 }

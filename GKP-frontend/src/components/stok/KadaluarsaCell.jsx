@@ -1,5 +1,5 @@
 import { Badge } from '../common'
-import { formatTanggal, sisaHari } from '../../utils/dateHelpers'
+import { formatBulanTahun, sisaHari } from '../../utils/dateHelpers'
 import { BATAS_KEDALUWARSA_HARI } from '../../utils/stokHelpers'
 
 export function KadaluarsaCell({ tanggal, kloterNomor, punyaKloter }) {
@@ -44,7 +44,7 @@ export function KadaluarsaCell({ tanggal, kloterNomor, punyaKloter }) {
           Kloter {kloterNomor}
         </span>
       )}
-      <p className={warna}>{formatTanggal(tanggal)}</p>
+      <p className={warna}>{formatBulanTahun(tanggal)}</p>
       {keterangan && <p className="text-[11px] text-slate-400">{keterangan}</p>}
     </div>
   )
@@ -63,7 +63,7 @@ export function KadaluarsaKloterCell({
   if (sisa !== null && sisa <= 0) {
     return (
       <div>
-        <p className="font-semibold text-rose-600">{formatTanggal(tanggal)}</p>
+        <p className="font-semibold text-rose-600">{formatBulanTahun(tanggal)}</p>
         <div className="mt-1 flex items-center gap-1.5">
           <Badge variant="danger">Expired</Badge>
           <span className="text-[11px] text-rose-600">
@@ -77,7 +77,7 @@ export function KadaluarsaKloterCell({
   if (sisa !== null && sisa <= batasMendesak) {
     return (
       <div>
-        <p className="font-medium text-amber-700">{formatTanggal(tanggal)}</p>
+        <p className="font-medium text-amber-700">{formatBulanTahun(tanggal)}</p>
         <div className="mt-1">
           <Badge variant="warning">{sisa} hari lagi</Badge>
         </div>
@@ -87,7 +87,7 @@ export function KadaluarsaKloterCell({
 
   return (
     <div>
-      <p className="text-slate-700">{formatTanggal(tanggal)}</p>
+      <p className="text-slate-700">{formatBulanTahun(tanggal)}</p>
       {sisa !== null && (
         <p className="text-[11px] text-slate-400">{sisa} hari lagi</p>
       )}

@@ -11,14 +11,12 @@ import {
   CheckCircle2,
   Layers,
   Loader2,
-  Pencil,
   FileSpreadsheet,
   ChevronLeft,
   ChevronRight,
-  X,
 } from 'lucide-react'
 
-import { Button, Modal } from '../components/common'
+import { Button } from '../components/common'
 import ImportBarangMasukModal from '../components/ImportBarangMasukModal'
 import { cocokPencarian } from '../utils/brandHelpers'
 import {
@@ -38,14 +36,6 @@ import { simpanBarangMasuk } from '../services/barangMasukService'
 import * as stokService from '../services/stokService'
 
 const LIST_PAGE_SIZE = 30
-const KOREKSI_MAX_OPTIONS = 100
-
-function cocokFilterTeks(nilaiField, kataKunci) {
-  const q = String(kataKunci || '').trim().toLowerCase()
-  if (!q) return true
-  const teks = String(nilaiField || '').toLowerCase()
-  return q.split(/\s+/).every((kata) => teks.includes(kata))
-}
 
 const inputClass =
   'w-full rounded-lg border bg-white py-2.5 text-sm outline-none transition ' +
@@ -116,8 +106,6 @@ export default function BarangMasukPage({
     barangAktif.find((item) => item.id === barangIdAwal) || null
 
   const [search, setSearch] = useState('')
-  const [brandFilter, setBrandFilter] = useState('')
-  const [varianFilter, setVarianFilter] = useState('')
   const [listPage, setListPage] = useState(1)
   const [selectedId, setSelectedId] = useState(
     barangAwal ? barangAwal.id : null
@@ -138,21 +126,9 @@ export default function BarangMasukPage({
   const [tanggalMasuk, setTanggalMasuk] = useState(todayISOString())
   const [catatan, setCatatan] = useState('')
 
-  // Opsi Kloter Masuk: 'baru' atau 'ada' (tambah ke kloter yang sudah ada)
+  // Opsi Kloter Masuk: 'baru', 'ada' (tambah ke kloter yang sudah ada), atau 'kurangi'
   const [modeKloter, setModeKloter] = useState('baru')
   const [idKloterTerpilih, setIdKloterTerpilih] = useState('')
-
-  // Modal Koreksi / Edit Jumlah Kloter
-  const [modalKoreksiOpen, setModalKoreksiOpen] = useState(false)
-  const [koreksiSearch, setKoreksiSearch] = useState('')
-  const [koreksiBarangId, setKoreksiBarangId] = useState('')
-  const [koreksiKloterId, setKoreksiKloterId] = useState('')
-  const [koreksiStokGudang, setKoreksiStokGudang] = useState('')
-  const [koreksiStokDisplay, setKoreksiStokDisplay] = useState('')
-  const [koreksiCatatan, setKoreksiCatatan] = useState('')
-  const [koreksiSubmitting, setKoreksiSubmitting] = useState(false)
-  const [koreksiError, setKoreksiError] = useState('')
-  const [koreksiSuccess, setKoreksiSuccess] = useState('')
 
   const [errors, setErrors] = useState({})
   const [successMessage, setSuccessMessage] = useState('')
@@ -168,13 +144,8 @@ export default function BarangMasukPage({
   const satuan = selectedItem?.satuan || 'pcs'
 
   const filteredItems = useMemo(() => {
-    return barangAktif.filter(
-      (item) =>
-        cocokPencarian(item, search) &&
-        cocokFilterTeks(item.brand, brandFilter) &&
-        cocokFilterTeks(item.varian, varianFilter)
-    )
-  }, [barangAktif, search, brandFilter, varianFilter])
+    return barangAktif.filter((item) => cocokPencarian(item, search))
+  }, [barangAktif, search])
 
   const totalListPages = Math.max(1, Math.ceil(filteredItems.length / LIST_PAGE_SIZE))
   const safeListPage = Math.min(listPage, totalListPages)
@@ -182,19 +153,6 @@ export default function BarangMasukPage({
     const start = (safeListPage - 1) * LIST_PAGE_SIZE
     return filteredItems.slice(start, start + LIST_PAGE_SIZE)
   }, [filteredItems, safeListPage])
-
-  const koreksiBarangFiltered = useMemo(() => {
-    return barangAktif.filter((item) => cocokPencarian(item, koreksiSearch))
-  }, [barangAktif, koreksiSearch])
-
-  const koreksiOptions = useMemo(() => {
-    const sliced = koreksiBarangFiltered.slice(0, KOREKSI_MAX_OPTIONS)
-    if (koreksiBarangId && !sliced.some((b) => String(b.id) === String(koreksiBarangId))) {
-      const current = barangAktif.find((b) => String(b.id) === String(koreksiBarangId))
-      if (current) return [current, ...sliced]
-    }
-    return sliced
-  }, [koreksiBarangFiltered, koreksiBarangId, barangAktif])
 
   const todayIso = todayISOString()
 
@@ -232,8 +190,23 @@ export default function BarangMasukPage({
       errs.jumlah = 'Jumlah barang harus lebih dari 0.'
     }
 
-    if (modeKloter === 'ada' && !idKloterTerpilih) {
-      errs.kloter = 'Pilih kloter yang ingin ditambahkan stoknya.'
+    if ((modeKloter === 'ada' || modeKloter === 'kurangi') && !idKloterTerpilih) {
+      errs.kloter =
+        modeKloter === 'kurangi'
+          ? 'Pilih kloter yang ingin dikurangi stoknya.'
+          : 'Pilih kloter yang ingin ditambahkan stoknya.'
+    }
+
+    if (modeKloter === 'kurangi' && selectedItem && idKloterTerpilih && jumlah) {
+      const jumlahNum = Number(jumlah)
+      const kloterTarget = (selectedItem.kloter || []).find(
+        (k) => String(k.id) === String(idKloterTerpilih)
+      )
+      if (!Number.isInteger(jumlahNum) || jumlahNum <= 0) {
+        errs.jumlah = 'Jumlah pengurangan harus berupa bilangan bulat lebih dari 0.'
+      } else if (kloterTarget && jumlahNum > Number(kloterTarget.stokGudang || 0)) {
+        errs.jumlah = `Jumlah pengurangan (${jumlahNum}) melebihi stok gudang Kloter ${kloterTarget.nomor} (${kloterTarget.stokGudang} ${satuan}).`
+      }
     }
 
     if (modeKloter === 'baru' && !tanggalKadaluarsa) {
@@ -273,18 +246,71 @@ export default function BarangMasukPage({
     setErrors({})
     setSuccessMessage('')
 
+    const isKloterKurangi = modeKloter === 'kurangi' && Boolean(idKloterTerpilih)
     const isKloterAda = modeKloter === 'ada' && Boolean(idKloterTerpilih)
-    const kloterAdaObj = isKloterAda
+    const kloterAdaObj = (isKloterAda || isKloterKurangi)
       ? (selectedItem.kloter || []).find(
           (k) => String(k.id) === String(idKloterTerpilih)
         )
       : null
 
-    const expDate = isKloterAda && kloterAdaObj?.tanggalKadaluarsa
+    const expDate = (isKloterAda || isKloterKurangi) && kloterAdaObj?.tanggalKadaluarsa
       ? kloterAdaObj.tanggalKadaluarsa
       : tanggalKadaluarsa
 
     try {
+      if (isKloterKurangi && kloterAdaObj) {
+        const stokGudangBaru = Math.max(0, Number(kloterAdaObj.stokGudang || 0) - jumlahMasuk)
+        const stokDisplayTetap = Number(kloterAdaObj.stokDisplay || 0)
+        const catatanTrim = catatan.trim()
+
+        await stokService.sesuaikanStokKloter(idKloterTerpilih, {
+          stok_gudang: stokGudangBaru,
+          stok_display: stokDisplayTetap,
+          catatan: catatanTrim || 'Pengurangan stok kloter (koreksi pencatatan barang masuk)',
+        })
+
+        if (typeof setBarang === 'function') {
+          setBarang((prev) =>
+            setStokKloter(prev, Number(selectedItem.id), idKloterTerpilih, {
+              stokGudang: stokGudangBaru,
+              stokDisplay: stokDisplayTetap,
+            })
+          )
+        }
+
+        if (typeof setRiwayat === 'function') {
+          const namaLog = selectedItem.varian
+            ? `${selectedItem.nama} (${selectedItem.varian})`
+            : selectedItem.nama
+          setRiwayat((prev) =>
+            tambahRiwayat(
+              prev,
+              buatEntriRiwayat({
+                jenis: 'stok',
+                sku: selectedItem.sku,
+                nama: namaLog,
+                tanggalTransaksi: tanggalMasuk,
+                jumlah: jumlahMasuk,
+                kloter: kloterAdaObj.nomor,
+                keterangan:
+                  `Pengurangan stok Kloter ${kloterAdaObj.nomor} (-${jumlahMasuk} ${satuan}): ` +
+                  `Gudang ${kloterAdaObj.stokGudang} → ${stokGudangBaru}.` +
+                  (catatanTrim ? ` Catatan: ${catatanTrim}` : ''),
+              })
+            )
+          )
+        }
+
+        setSuccessMessage(
+          `${jumlahMasuk} ${satuan} "${selectedItem.nama}" (Kloter ${kloterAdaObj.nomor}) berhasil dikurangi dari stok gudang.`
+        )
+
+        resetForm()
+        await muatDataBarang()
+        return
+      }
+
       const payload = {
         id_barang: selectedItem.id,
         jumlah: jumlahMasuk,
@@ -370,139 +396,6 @@ export default function BarangMasukPage({
     }
   }
 
-  // Helper untuk modal koreksi
-  const koreksiBarang =
-    barangAktif.find((b) => String(b.id) === String(koreksiBarangId)) || null
-  const koreksiKloter =
-    koreksiBarang?.kloter?.find(
-      (k) => String(k.id) === String(koreksiKloterId)
-    ) || null
-
-  function pilihBarangUntukKoreksi(b) {
-    if (!b) {
-      setKoreksiBarangId('')
-      setKoreksiKloterId('')
-      setKoreksiStokGudang('')
-      setKoreksiStokDisplay('')
-      return
-    }
-    setKoreksiBarangId(String(b.id))
-    if (b.kloter?.length > 0) {
-      const firstK = b.kloter[0]
-      setKoreksiKloterId(String(firstK.id))
-      setKoreksiStokGudang(String(firstK.stokGudang))
-      setKoreksiStokDisplay(String(firstK.stokDisplay))
-    } else {
-      setKoreksiKloterId('')
-      setKoreksiStokGudang('')
-      setKoreksiStokDisplay('')
-    }
-  }
-
-  function handleKoreksiSearchChange(value) {
-    setKoreksiSearch(value)
-    const matched = barangAktif.filter((item) => cocokPencarian(item, value))
-    const masihAda = matched.some((item) => String(item.id) === String(koreksiBarangId))
-    if (!masihAda) {
-      pilihBarangUntukKoreksi(matched[0] || null)
-    }
-  }
-
-  async function handleSimpanKoreksi(e) {
-    e.preventDefault()
-    if (!koreksiKloterId || !koreksiKloter) {
-      setKoreksiError('Pilih kloter yang ingin disesuaikan.')
-      return
-    }
-
-    const g = Number(koreksiStokGudang)
-    const d = Number(koreksiStokDisplay)
-    if (
-      koreksiStokGudang === '' ||
-      koreksiStokDisplay === '' ||
-      !Number.isInteger(g) ||
-      !Number.isInteger(d) ||
-      g < 0 ||
-      d < 0
-    ) {
-      setKoreksiError(
-        'Jumlah stok gudang dan display harus berupa bilangan bulat 0 atau lebih.'
-      )
-      return
-    }
-
-    if (koreksiKloter.jumlahAwal && g + d > koreksiKloter.jumlahAwal) {
-      setKoreksiError(
-        `Gudang + display (${g + d}) tidak boleh melebihi jumlah masuk awal Kloter ${koreksiKloter.nomor} (${koreksiKloter.jumlahAwal}).`
-      )
-      return
-    }
-
-    const gudangLama = koreksiKloter.stokGudang
-    const displayLama = koreksiKloter.stokDisplay
-    const nomorKloter = koreksiKloter.nomor
-    const catatanTrim = koreksiCatatan.trim()
-
-    setKoreksiSubmitting(true)
-    setKoreksiError('')
-    try {
-      await stokService.sesuaikanStokKloter(koreksiKloterId, {
-        stok_gudang: g,
-        stok_display: d,
-        catatan: catatanTrim || undefined,
-      })
-
-      if (typeof setBarang === 'function') {
-        setBarang((prev) =>
-          setStokKloter(prev, Number(koreksiBarangId), koreksiKloterId, {
-            stokGudang: g,
-            stokDisplay: d,
-          })
-        )
-      }
-
-      if (
-        typeof setRiwayat === 'function' &&
-        koreksiBarang &&
-        (g !== gudangLama || d !== displayLama)
-      ) {
-        const namaLog = koreksiBarang.varian
-          ? `${koreksiBarang.nama} (${koreksiBarang.varian})`
-          : koreksiBarang.nama
-        setRiwayat((prev) =>
-          tambahRiwayat(
-            prev,
-            buatEntriRiwayat({
-              jenis: 'stok',
-              sku: koreksiBarang.sku,
-              nama: namaLog,
-              kloter: nomorKloter,
-              keterangan:
-                `Koreksi / penyesuaian stok Kloter ${nomorKloter}: ` +
-                `Gudang ${gudangLama} → ${g}, Display ${displayLama} → ${d}.` +
-                (catatanTrim ? ` Catatan: ${catatanTrim}` : ''),
-            })
-          )
-        )
-      }
-
-      setKoreksiSuccess('Jumlah stok kloter berhasil disesuaikan!')
-      await muatDataBarang()
-      setTimeout(() => {
-        setModalKoreksiOpen(false)
-        setKoreksiSuccess('')
-      }, 900)
-    } catch (err) {
-      setKoreksiError(
-        err.response?.data?.message ||
-          err.message ||
-          'Gagal menyesuaikan stok kloter.'
-      )
-    } finally {
-      setKoreksiSubmitting(false)
-    }
-  }
-
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -523,27 +416,6 @@ export default function BarangMasukPage({
             <FileSpreadsheet size={15} className="mr-1.5" />
             Import Excel
           </Button>
-
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => {
-              setModalKoreksiOpen(true)
-              setKoreksiSearch('')
-              setKoreksiCatatan('')
-              setKoreksiError('')
-              setKoreksiSuccess('')
-              if (selectedItem) {
-                pilihBarangUntukKoreksi(selectedItem)
-              } else if (barangAktif.length > 0) {
-                pilihBarangUntukKoreksi(barangAktif[0])
-              }
-            }}
-            className="border-[#8A7CD9] text-[#5B528D] hover:bg-[#8A7CD9]/10"
-          >
-            <Pencil size={15} className="mr-1.5" />
-            Koreksi / Edit Jumlah Stok Kloter
-          </Button>
         </div>
       </div>
 
@@ -563,91 +435,27 @@ export default function BarangMasukPage({
           </div>
 
           <div className="p-5">
-            <div className="space-y-2.5">
-              <div className="relative">
-                <Search
-                  size={19}
-                  className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
-                />
+            <div className="relative">
+              <Search
+                size={19}
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
+              />
 
-                <label htmlFor="search-barang-masuk" className="sr-only">
-                  Cari nama barang atau SKU
-                </label>
+              <label htmlFor="search-barang-masuk" className="sr-only">
+                Cari nama barang atau SKU
+              </label>
 
-                <input
-                  id="search-barang-masuk"
-                  type="text"
-                  value={search}
-                  onChange={(e) => {
-                    setSearch(e.target.value)
-                    setListPage(1)
-                  }}
-                  placeholder="Cari nama barang atau SKU..."
-                  className={`${inputClass} border-gray-300 pl-10 pr-4`}
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <div className="relative">
-                  <label htmlFor="filter-brand-masuk" className="sr-only">
-                    Filter brand
-                  </label>
-                  <input
-                    id="filter-brand-masuk"
-                    type="text"
-                    value={brandFilter}
-                    onChange={(e) => {
-                      setBrandFilter(e.target.value)
-                      setListPage(1)
-                    }}
-                    placeholder="Filter brand (ketik manual)..."
-                    className="w-full rounded-lg border border-gray-300 bg-white py-2 pl-3 pr-8 text-sm outline-none transition focus:border-[#8A7CD9] focus:ring-2 focus:ring-[#8A7CD9]/20"
-                  />
-                  {brandFilter && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setBrandFilter('')
-                        setListPage(1)
-                      }}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
-                      aria-label="Hapus filter brand"
-                    >
-                      <X size={14} />
-                    </button>
-                  )}
-                </div>
-
-                <div className="relative">
-                  <label htmlFor="filter-varian-masuk" className="sr-only">
-                    Filter varian
-                  </label>
-                  <input
-                    id="filter-varian-masuk"
-                    type="text"
-                    value={varianFilter}
-                    onChange={(e) => {
-                      setVarianFilter(e.target.value)
-                      setListPage(1)
-                    }}
-                    placeholder="Filter varian (ketik manual)..."
-                    className="w-full rounded-lg border border-gray-300 bg-white py-2 pl-3 pr-8 text-sm outline-none transition focus:border-[#8A7CD9] focus:ring-2 focus:ring-[#8A7CD9]/20"
-                  />
-                  {varianFilter && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setVarianFilter('')
-                        setListPage(1)
-                      }}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
-                      aria-label="Hapus filter varian"
-                    >
-                      <X size={14} />
-                    </button>
-                  )}
-                </div>
-              </div>
+              <input
+                id="search-barang-masuk"
+                type="text"
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value)
+                  setListPage(1)
+                }}
+                placeholder="Cari nama barang atau SKU..."
+                className={`${inputClass} border-gray-300 pl-10 pr-4`}
+              />
             </div>
 
             <div className="mt-4 max-h-[500px] space-y-3 overflow-y-auto">
@@ -690,15 +498,17 @@ export default function BarangMasukPage({
                       }`}
                     >
                       <div className="flex items-center gap-4">
-                        {item.gambar && (
-                          <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-gray-100">
+                        <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-gray-100">
+                          {item.gambar ? (
                             <img
                               src={item.gambar}
                               alt={item.nama}
                               className="h-full w-full object-cover"
                             />
-                          </div>
-                        )}
+                          ) : (
+                            <Package size={25} className="text-gray-400" />
+                          )}
+                        </div>
 
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-1.5">
@@ -926,12 +736,36 @@ export default function BarangMasukPage({
                               Tambah ke Kloter yang Sudah Ada
                             </span>
                           </label>
+                          <label className="flex items-center gap-2 cursor-pointer">
+                            <input
+                              type="radio"
+                              name="modeKloter"
+                              value="kurangi"
+                              checked={modeKloter === 'kurangi'}
+                              onChange={() => {
+                                setModeKloter('kurangi')
+                                if (selectedItem?.kloter?.length > 0) {
+                                  const pertama = selectedItem.kloter[0]
+                                  setIdKloterTerpilih(String(pertama.id))
+                                  if (pertama.tanggalKadaluarsa) {
+                                    setTanggalKadaluarsa(pertama.tanggalKadaluarsa)
+                                  }
+                                }
+                              }}
+                              className="text-[#8A7CD9] focus:ring-[#8A7CD9]"
+                            />
+                            <span className="font-medium text-slate-800">
+                              Kurangi ke Kloter yang Sudah Ada
+                            </span>
+                          </label>
                         </div>
 
-                        {modeKloter === 'ada' && (
+                        {(modeKloter === 'ada' || modeKloter === 'kurangi') && (
                           <div className="pt-2">
                             <label className="block text-xs text-slate-600 mb-1">
-                              Pilih Kloter yang ingin ditambahkan stoknya:
+                              {modeKloter === 'kurangi'
+                                ? 'Pilih Kloter yang ingin dikurangi stoknya:'
+                                : 'Pilih Kloter yang ingin ditambahkan stoknya:'}
                             </label>
                             <select
                               value={idKloterTerpilih}
@@ -957,7 +791,9 @@ export default function BarangMasukPage({
                               <FieldError>{errors.kloter}</FieldError>
                             )}
                             <p className="mt-1 text-xs text-[#5B528D]">
-                              * Stok yang diinput akan ditambahkan ke kloter yang dipilih (berguna jika sebelumnya input barang kurang).
+                              {modeKloter === 'kurangi'
+                                ? '* Stok gudang pada kloter yang dipilih akan dikurangi sesuai jumlah yang diinput (berguna jika sebelumnya kelebihan input barang masuk).'
+                                : '* Stok yang diinput akan ditambahkan ke kloter yang dipilih (berguna jika sebelumnya input barang kurang).'}
                             </p>
                           </div>
                         )}
@@ -985,7 +821,9 @@ export default function BarangMasukPage({
                         htmlFor="jumlah-masuk"
                         className="mb-2 block text-sm font-medium text-gray-700"
                       >
-                        Jumlah Barang ke Gudang
+                        {modeKloter === 'kurangi'
+                          ? 'Jumlah Pengurangan Stok Gudang'
+                          : 'Jumlah Barang ke Gudang'}
                       </label>
 
                       <input
@@ -1007,7 +845,7 @@ export default function BarangMasukPage({
                         htmlFor="tanggal-kedaluwarsa"
                         className="mb-2 block text-sm font-medium text-gray-700"
                       >
-                        Tanggal Kedaluwarsa {modeKloter === 'ada' ? '(Mengikuti Kloter)' : ''}
+                        Tanggal Kedaluwarsa {modeKloter !== 'baru' ? '(Mengikuti Kloter)' : ''}
                       </label>
 
                       <div className="relative">
@@ -1020,7 +858,7 @@ export default function BarangMasukPage({
                           id="tanggal-kedaluwarsa"
                           type="date"
                           value={tanggalKadaluarsa}
-                          disabled={modeKloter === 'ada'}
+                          disabled={modeKloter !== 'baru'}
                           onChange={(e) =>
                             setTanggalKadaluarsa(e.target.value)
                           }
@@ -1028,7 +866,7 @@ export default function BarangMasukPage({
                             errors.tanggalKadaluarsa
                               ? 'border-red-400'
                               : 'border-gray-300'
-                          } ${modeKloter === 'ada' ? 'bg-slate-100 text-slate-500 cursor-not-allowed' : ''}`}
+                          } ${modeKloter !== 'baru' ? 'bg-slate-100 text-slate-500 cursor-not-allowed' : ''}`}
                         />
                       </div>
                       <FieldError>{errors.tanggalKadaluarsa}</FieldError>
@@ -1112,6 +950,8 @@ export default function BarangMasukPage({
                           <Loader2 size={18} className="animate-spin" />
                           <span>Menyimpan...</span>
                         </>
+                      ) : modeKloter === 'kurangi' ? (
+                        'Simpan Pengurangan Stok'
                       ) : (
                         'Simpan Pencatatan Barang'
                       )}
@@ -1123,196 +963,6 @@ export default function BarangMasukPage({
           </div>
         </section>
       </div>
-
-      {/* MODAL KOREKSI / EDIT JUMLAH BARANG KLOTER */}
-      <Modal
-        isOpen={modalKoreksiOpen}
-        onClose={() => setModalKoreksiOpen(false)}
-        title="Koreksi / Edit Jumlah Barang Kloter"
-        size="md"
-      >
-        <form onSubmit={handleSimpanKoreksi} className="space-y-4">
-          <p className="text-xs text-slate-500">
-            Gunakan fitur ini untuk memperbaiki kesalahan input, seperti kelebihan jumlah barang pada kloter tertentu atau penyesuaian stok gudang/display.
-          </p>
-
-          <div>
-            <label
-              htmlFor="koreksi-search"
-              className="block text-sm font-medium text-slate-700 mb-1"
-            >
-              Cari Barang (SKU / Nama)
-            </label>
-            <div className="relative">
-              <Search
-                size={16}
-                className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
-              />
-              <input
-                id="koreksi-search"
-                type="text"
-                value={koreksiSearch}
-                onChange={(e) => handleKoreksiSearchChange(e.target.value)}
-                placeholder="Ketik SKU, nama barang, varian, atau brand..."
-                className="w-full rounded-lg border border-slate-300 pl-9 pr-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#8A7CD9]"
-              />
-            </div>
-            <p className="mt-1 text-[11px] text-slate-400 tabular-nums">
-              {koreksiBarangFiltered.length > KOREKSI_MAX_OPTIONS
-                ? `Menampilkan ${KOREKSI_MAX_OPTIONS} pertama dari ${koreksiBarangFiltered.length.toLocaleString('id-ID')} barang — ketik SKU/nama untuk menyaring`
-                : `Menampilkan ${koreksiBarangFiltered.length.toLocaleString('id-ID')} dari ${barangAktif.length.toLocaleString('id-ID')} barang`}
-            </p>
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">
-              Pilih Barang
-            </label>
-            <select
-              value={koreksiBarangId}
-              onChange={(e) => {
-                const b = barangAktif.find(
-                  (item) => String(item.id) === e.target.value
-                )
-                pilihBarangUntukKoreksi(b || null)
-              }}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#8A7CD9]"
-            >
-              <option value="">-- Pilih Barang --</option>
-              {koreksiOptions.map((b) => (
-                <option key={b.id} value={String(b.id)}>
-                  {b.sku} - {b.nama}
-                  {b.varian ? ` (${b.varian})` : ''}
-                  {b.brand ? ` • ${b.brand}` : ''}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {koreksiBarang && (
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">
-                Pilih Kloter
-              </label>
-              {koreksiBarang.kloter?.length === 0 ? (
-                <p className="text-xs text-amber-600 bg-amber-50 p-2 rounded">
-                  Barang ini belum memiliki kloter.
-                </p>
-              ) : (
-                <select
-                  value={koreksiKloterId}
-                  onChange={(e) => {
-                    const kId = e.target.value
-                    setKoreksiKloterId(kId)
-                    const k = koreksiBarang.kloter.find((item) => String(item.id) === kId)
-                    if (k) {
-                      setKoreksiStokGudang(String(k.stokGudang))
-                      setKoreksiStokDisplay(String(k.stokDisplay))
-                    }
-                  }}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#8A7CD9]"
-                >
-                  {koreksiBarang.kloter.map((k) => (
-                    <option key={k.id} value={String(k.id)}>
-                      Kloter {k.nomor} (Gudang: {k.stokGudang}, Display: {k.stokDisplay}) - Exp: {k.tanggalKadaluarsa ? formatTanggal(k.tanggalKadaluarsa) : 'ED belum diisi'}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </div>
-          )}
-
-          {koreksiKloter && (
-            <>
-              <div className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
-                Total saat ini:{' '}
-                <strong>
-                  {koreksiKloter.stokGudang + koreksiKloter.stokDisplay} pcs
-                </strong>{' '}
-                (Gudang {koreksiKloter.stokGudang} + Display{' '}
-                {koreksiKloter.stokDisplay}). Batas masuk awal kloter:{' '}
-                <strong>{koreksiKloter.jumlahAwal} pcs</strong>.
-              </div>
-
-              <div className="grid grid-cols-2 gap-3 pt-1">
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">
-                  Jumlah Stok Gudang
-                </label>
-                <input
-                  type="number"
-                  min="0"
-                  value={koreksiStokGudang}
-                  onChange={(e) => setKoreksiStokGudang(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#8A7CD9]"
-                  placeholder="0"
-                  required
-                />
-                <p className="text-[11px] text-slate-400 mt-1">Stok fisik di gudang</p>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">
-                  Jumlah Stok Display
-                </label>
-                <input
-                  type="number"
-                  min="0"
-                  value={koreksiStokDisplay}
-                  onChange={(e) => setKoreksiStokDisplay(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#8A7CD9]"
-                  placeholder="0"
-                  required
-                />
-                <p className="text-[11px] text-slate-400 mt-1">Stok fisik di display</p>
-              </div>
-            </div>
-            </>
-          )}
-
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">
-              Alasan / Catatan Koreksi
-            </label>
-            <input
-              type="text"
-              value={koreksiCatatan}
-              onChange={(e) => setKoreksiCatatan(e.target.value)}
-              placeholder="Contoh: Koreksi kelebihan input barang masuk"
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#8A7CD9]"
-            />
-          </div>
-
-          {koreksiError && (
-            <div className="p-3 rounded-lg bg-red-50 text-red-600 text-sm">
-              {koreksiError}
-            </div>
-          )}
-
-          {koreksiSuccess && (
-            <div className="p-3 rounded-lg bg-emerald-50 text-emerald-700 text-sm flex items-center gap-2">
-              <CheckCircle2 size={16} />
-              {koreksiSuccess}
-            </div>
-          )}
-
-          <div className="flex justify-end gap-2 pt-3 border-t">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setModalKoreksiOpen(false)}
-            >
-              Tutup
-            </Button>
-            <Button
-              type="submit"
-              disabled={koreksiSubmitting || !koreksiKloterId}
-            >
-              {koreksiSubmitting ? 'Menyimpan...' : 'Simpan Koreksi Stok'}
-            </Button>
-          </div>
-        </form>
-      </Modal>
 
       <ImportBarangMasukModal
         isOpen={modalImportOpen}

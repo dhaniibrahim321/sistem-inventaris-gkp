@@ -236,13 +236,6 @@ async function softDelete(id, oleh) {
     } catch {
       // Abaikan jika koneksi sudah terputus (mis. ECONNRESET)
     }
-    if (error.code === 'ECONNRESET' || error.code === 'ER_NET_PACKET_TOO_LARGE') {
-      const AppError = require('../utils/AppError');
-      throw new AppError(
-        'Ukuran foto melebihi batas paket database MySQL. Pilih atau kompres foto agar lebih kecil.',
-        413
-      );
-    }
     throw error;
   } finally {
     if (conn.connection && conn.connection.stream && conn.connection.stream.destroyed) {

@@ -1,28 +1,5 @@
-// Helper Kloter — dipakai bersama oleh Stok Barang, Pergerakan Barang,
-// Stok Opname, Barang Masuk, dan Dashboard.
-//
-// Model data satu kloter (disimpan di item.kloter[]):
-//   {
-//     id, nomor,
-//     jumlahAwal,      // jumlah total masuk dari log_barang_masuk untuk kloter ini
-//     stokGudang,      // sisa di gudang untuk kloter ini
-//     stokDisplay,     // sisa di display untuk kloter ini
-//     tanggalMasuk, tanggalKadaluarsa, lokasiRak, catatan,
-//   }
-//
-// Aturan penting:
-//  - Total tersedia kloter = stokGudang + stokDisplay, sehingga penyesuaian atau
-//    koreksi stok kloter langsung memperbarui Total pcs.
-//  - jumlahAwal tetap dipertahankan sebagai acuan jumlah masuk awal kloter.
-
 export const SEMUA_KLOTER = 'all'
 
-export function getKloterList(item) {
-  if (!Array.isArray(item?.kloter)) return []
-  return item.kloter.map(normalisasiKloter)
-}
-
-// Kloter lama (tanpa stokGudang/stokDisplay) dianggap seluruhnya masih di gudang.
 export function normalisasiKloter(k) {
   const jumlahAwal = Number(k.jumlahAwal ?? k.jumlah ?? 0)
   return {
@@ -32,6 +9,38 @@ export function normalisasiKloter(k) {
     stokGudang: Number(k.stokGudang ?? jumlahAwal),
     stokDisplay: Number(k.stokDisplay ?? 0),
   }
+}
+
+export function urutkanKloterAktif(kloterList, { sertakanKosongJikaSemuaHabis = false } = {}) {
+  if (!Array.isArray(kloterList) || kloterList.length === 0) return []
+  const normalized = kloterList.map(normalisasiKloter)
+  const aktif = normalized.filter((k) => k.stokGudang + k.stokDisplay > 0)
+
+  let sumber = aktif
+  if (sumber.length === 0 && sertakanKosongJikaSemuaHabis) {
+    const terbaru = [...normalized].sort((a, b) => Number(b.id || 0) - Number(a.id || 0))[0]
+    sumber = terbaru ? [terbaru] : []
+  }
+
+  return [...sumber]
+    .sort((a, b) => {
+      const expA = String(a.tanggalKadaluarsa || '9999-12-31')
+      const expB = String(b.tanggalKadaluarsa || '9999-12-31')
+      const cmp = expA.localeCompare(expB)
+      if (cmp !== 0) return cmp
+      return Number(a.id || 0) - Number(b.id || 0)
+    })
+    .map((k, idx) => ({
+      ...k,
+      namaKloterAsli: k.namaKloterAsli || k.namaKloter || `Kloter ${k.nomor || idx + 1}`,
+      nomor: idx + 1,
+      namaKloter: `Kloter ${idx + 1}`,
+    }))
+}
+
+export function getKloterList(item, options) {
+  if (!Array.isArray(item?.kloter)) return []
+  return urutkanKloterAktif(item.kloter, options)
 }
 
 export function hitungAgregat(kloterList) {
@@ -126,13 +135,6 @@ export function labelKloter(k) {
   return `Kloter ${k.nomor}`
 }
 
-// Nomor kloter berikutnya = nomor tertinggi + 1 (bukan jumlah kloter + 1),
-// supaya tidak terjadi nomor ganda setelah ada kloter yang dihapus.
 export function nomorKloterBerikutnya(item) {
-  return (
-    getKloterList(item).reduce(
-      (max, k) => Math.max(max, Number(k.nomor) || 0),
-      0
-    ) + 1
-  )
+  return getKloterList(item).length + 1
 }

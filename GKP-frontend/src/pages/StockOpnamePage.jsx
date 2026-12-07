@@ -173,7 +173,7 @@ export default function StockOpnamePage({ barang = [], setBarang, setRiwayat }) 
 
   const rows = useMemo(() => {
     return barangAktif.map((item) => {
-      const kloterList = getKloterList(item)
+      const kloterList = getKloterList(item, { sertakanKosongJikaSemuaHabis: true })
       const kloter =
         kloterList.find(
           (k) => String(k.id) === String(pilihanKloter[item.id])

@@ -31,6 +31,7 @@ import {
 import {
   getStokView,
   nomorKloterBerikutnya,
+  urutkanKloterAktif,
 } from '../utils/kloterHelpers'
 import {
   bulanKeAkhirBulanISO,
@@ -87,16 +88,18 @@ export default function BarangMasukPage({
           stokGudang: Number(b.stok_gudang || 0),
           stokDisplay: Number(b.stok_display || 0),
           totalStok: Number(b.total || b.total_stok || 0),
-          kloter: (b.kloter || []).map((k) => ({
-            id: k.id_kloter,
-            nomor: String(k.nama_kloter || '').replace(/[^0-9]/g, '') || k.nama_kloter || 1,
-            namaKloter: k.nama_kloter,
-            tanggalKadaluarsa: k.tanggal_kedaluwarsa,
-            stokGudang: Number(k.stok_gudang || 0),
-            stokDisplay: Number(k.stok_display || 0),
-            jumlahAwal: Number(k.jumlah_awal || (k.stok_gudang + k.stok_display) || 0),
-            sisaHari: k.sisa_hari,
-          })),
+          kloter: urutkanKloterAktif(
+            (b.kloter || []).map((k) => ({
+              id: k.id_kloter,
+              nomor: String(k.nama_kloter || '').replace(/[^0-9]/g, '') || k.nama_kloter || 1,
+              namaKloter: k.nama_kloter,
+              tanggalKadaluarsa: k.tanggal_kedaluwarsa,
+              stokGudang: Number(k.stok_gudang || 0),
+              stokDisplay: Number(k.stok_display || 0),
+              jumlahAwal: Number(k.jumlah_awal || (k.stok_gudang + k.stok_display) || 0),
+              sisaHari: k.sisa_hari,
+            }))
+          ),
         }))
         setDbBarang(mapped)
       }

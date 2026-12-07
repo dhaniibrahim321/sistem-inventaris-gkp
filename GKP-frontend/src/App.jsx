@@ -17,10 +17,12 @@ import RiwayatPage from './pages/RiwayatPage';
 import SettingsPage from './pages/SettingsPage';
 
 import { getBarang, getRiwayat } from './services/api';
+import { syncCurrentUser } from './services/userService';
 
 function App() {
   const [barang, setBarang] = useState([]);
   const [riwayat, setRiwayat] = useState([]);
+  const [, setAuthTick] = useState(0);
 
 async function refreshData() {
   const [dataBarang, dataRiwayat] = await Promise.all([
@@ -33,11 +35,15 @@ async function refreshData() {
 }
 
   useEffect(() => {
+    const onAuthUpdated = () => setAuthTick((n) => n + 1);
+    window.addEventListener('auth-user-updated', onAuthUpdated);
     if (localStorage.getItem('token')) {
+      syncCurrentUser().catch(() => {});
       refreshData().catch((error) => {
         console.error('Gagal mengambil data:', error);
       });
     }
+    return () => window.removeEventListener('auth-user-updated', onAuthUpdated);
   }, []);
 
   return (
@@ -53,38 +59,11 @@ async function refreshData() {
             />
 
             <Route
-              path="/barang"
-              element={<BarangPage barang={barang} refreshData={refreshData} />}
-            />
-
-            <Route
-              path="/barang-masuk"
-              element={
-                <BarangMasukPage
-                  barang={barang}
-                  setBarang={setBarang}
-                  setRiwayat={setRiwayat}
-                  refreshData={refreshData}
-                />
-              }
-            />
-
-            <Route
               path="/pergerakan"
               element={
                 <PergerakanPage
                   barang={barang}
                   setBarang={setBarang}
-                  setRiwayat={setRiwayat}
-                />
-              }
-            />
-
-            <Route
-              path="/pergerakan/transfer-cabang"
-              element={
-                <TransferCabangPage
-                  barang={barang}
                   setRiwayat={setRiwayat}
                 />
               }
@@ -135,22 +114,51 @@ async function refreshData() {
             />
 
             <Route
-              path="/stock-opname"
-              element={
-                <StockOpnamePage
-                  barang={barang}
-                  setBarang={setBarang}
-                  setRiwayat={setRiwayat}
-                />
-              }
-            />
-
-            <Route
               path="/riwayat"
               element={<RiwayatPage riwayat={riwayat} setRiwayat={setRiwayat} />}
             />
 
             <Route path="/pengaturan" element={<SettingsPage />} />
+
+            <Route element={<ProtectedRoute allowedRoles={['super_admin', 'admin']} />}>
+              <Route
+                path="/barang"
+                element={<BarangPage barang={barang} refreshData={refreshData} />}
+              />
+
+              <Route
+                path="/barang-masuk"
+                element={
+                  <BarangMasukPage
+                    barang={barang}
+                    setBarang={setBarang}
+                    setRiwayat={setRiwayat}
+                    refreshData={refreshData}
+                  />
+                }
+              />
+
+              <Route
+                path="/pergerakan/transfer-cabang"
+                element={
+                  <TransferCabangPage
+                    barang={barang}
+                    setRiwayat={setRiwayat}
+                  />
+                }
+              />
+
+              <Route
+                path="/stock-opname"
+                element={
+                  <StockOpnamePage
+                    barang={barang}
+                    setBarang={setBarang}
+                    setRiwayat={setRiwayat}
+                  />
+                }
+              />
+            </Route>
           </Route>
         </Route>
 

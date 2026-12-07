@@ -70,7 +70,7 @@ async function updatePassword(idUser, passwordHash, db = pool) {
 async function createPendingStaff({ username, passwordHash, nama }, db = pool) {
   const [result] = await db.query(
     `INSERT INTO users (username, password, role, status, nama)
-     VALUES (?, ?, 'staf_gudang', 'pending', ?)`,
+     VALUES (?, ?, 'staf', 'pending', ?)`,
     [username, passwordHash, nama]
   )
   return result.insertId
@@ -95,12 +95,31 @@ async function countPendingStaff(db = pool) {
   return Number(row?.total || 0)
 }
 
-async function updateStatus(idUser, { status, isDeleted }, db = pool) {
+async function updateStatus(idUser, { status, isDeleted, role }, db = pool) {
+  if (role) {
+    const [result] = await db.query(
+      `UPDATE users
+       SET status = ?, is_deleted = ?, role = ?
+       WHERE id_user = ?`,
+      [status, isDeleted, role, idUser]
+    )
+    return result.affectedRows
+  }
   const [result] = await db.query(
     `UPDATE users
      SET status = ?, is_deleted = ?
      WHERE id_user = ?`,
     [status, isDeleted, idUser]
+  )
+  return result.affectedRows
+}
+
+async function updateRole(idUser, role, db = pool) {
+  const [result] = await db.query(
+    `UPDATE users
+     SET role = ?
+     WHERE id_user = ? AND role <> 'super_admin'`,
+    [role, idUser]
   )
   return result.affectedRows
 }
@@ -234,6 +253,7 @@ module.exports = {
   findStaffList,
   countPendingStaff,
   updateStatus,
+  updateRole,
   updatePassword,
   upsertPendingPasswordReset,
   findPendingPasswordResets,

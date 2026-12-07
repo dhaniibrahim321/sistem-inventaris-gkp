@@ -19,19 +19,24 @@ import {
 } from 'lucide-react'
 
 import logoGKP from '../../assets/logo_GKP.png'
-import { clearAuthSession, formatRoleLabel, getStoredUser } from '../../services/userService'
+import {
+  clearAuthSession,
+  formatRoleLabel,
+  getStoredUser,
+  isAdminOrAbove,
+} from '../../services/userService'
 
 const menuItems = [
   { label: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
-  { label: 'Kelola Data Barang', path: '/barang', icon: Package },
-  { label: 'Pencatatan Barang', path: '/barang-masuk', icon: PackagePlus },
+  { label: 'Kelola Data Barang', path: '/barang', icon: Package, adminOnly: true },
+  { label: 'Pencatatan Barang', path: '/barang-masuk', icon: PackagePlus, adminOnly: true },
   {
     label: 'Pergerakan Barang',
     path: '/pergerakan',
     icon: ArrowLeftRight,
     children: [
       { label: 'Gudang ke Display', path: '/pergerakan', icon: ArrowLeftRight, end: true },
-      { label: 'Transfer Cabang', path: '/pergerakan/transfer-cabang', icon: Truck },
+      { label: 'Transfer Cabang', path: '/pergerakan/transfer-cabang', icon: Truck, adminOnly: true },
     ],
   },
   {
@@ -44,7 +49,7 @@ const menuItems = [
       { label: 'Kedaluwarsa', path: '/stok/kedaluwarsa', icon: CalendarClock },
     ],
   },
-  { label: 'Stok Opname', path: '/stock-opname', icon: ClipboardCheck },
+  { label: 'Stok Opname', path: '/stock-opname', icon: ClipboardCheck, adminOnly: true },
   { label: 'Riwayat Aktivitas', path: '/riwayat', icon: History },
 ]
 
@@ -52,6 +57,18 @@ export default function Sidebar({ isOpen = false, onClose }) {
   const navigate = useNavigate()
   const location = useLocation()
   const user = getStoredUser()
+  const canAccessAdmin = isAdminOrAbove(user?.role)
+
+  const visibleMenuItems = menuItems
+    .filter((item) => !item.adminOnly || canAccessAdmin)
+    .map((item) => {
+      if (!item.children) return item
+      const visibleChildren = item.children.filter((sub) => !sub.adminOnly || canAccessAdmin)
+      if (visibleChildren.length <= 1 && visibleChildren[0]?.path === item.path) {
+        return { ...item, children: undefined }
+      }
+      return { ...item, children: visibleChildren }
+    })
 
   const [manualMenus, setManualMenus] = useState({})
 
@@ -117,7 +134,7 @@ export default function Sidebar({ isOpen = false, onClose }) {
         </div>
 
         <nav aria-label="Menu navigasi utama" className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
-          {menuItems.map((item) => {
+          {visibleMenuItems.map((item) => {
             if (!item.children) {
               return (
                 <NavLink

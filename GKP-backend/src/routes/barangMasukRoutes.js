@@ -1,9 +1,9 @@
 const router = require('express').Router()
-const authenticate = require('../middleware/auth')
+const { authenticate, requireAdmin } = require('../middleware/auth')
 const { importLimiter } = require('../middleware/rateLimiter')
 const barangMasuk = require('../controllers/barangMasukController')
 
-router.use(authenticate)
+router.use(authenticate, requireAdmin)
 
 router.get('/', barangMasuk.listBarangMasuk)
 router.get('/import/check', barangMasuk.checkImportHash)

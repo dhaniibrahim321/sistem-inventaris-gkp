@@ -1,7 +1,17 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import * as stokService from '../services/stokService'
-import { CheckCircle2, FileSpreadsheet, Minus, PackageMinus, Pencil, Trash2, X } from 'lucide-react'
+import {
+  CheckCircle2,
+  ChevronDown,
+  Download,
+  FileSpreadsheet,
+  Minus,
+  PackageMinus,
+  Pencil,
+  Trash2,
+  X,
+} from 'lucide-react'
 
 import { Badge, Button, Table } from '../components/common'
 import ImportPenjualanModal from '../components/ImportPenjualanModal'
@@ -33,6 +43,7 @@ import {
   hapusKloterBarang,
 } from '../services/barangService'
 import { buatEntriRiwayat, tambahRiwayat } from '../services/riwayatService'
+import { getStoredUser, isAdminOrAbove } from '../services/userService'
 import {
   bulanKeAkhirBulanISO,
   formatBulanTahun,
@@ -47,6 +58,7 @@ import {
   getStokView,
   kloterDefault,
 } from '../utils/kloterHelpers'
+import { eksporStokExcel, hitungTotalKloterAktif } from '../utils/stokExport'
 
 const TOMBOL_AKSI_CLASS =
   'rounded-lg border p-2 transition-colors disabled:opacity-40 disabled:cursor-not-allowed'
@@ -72,6 +84,7 @@ export default function StokBarangPage({
   const location = useLocation()
   const mode = getStokMode(location.pathname)
   const viewMeta = STOK_VIEW_META[mode]
+  const canManageStok = isAdminOrAbove(getStoredUser()?.role)
   const settings = useMemo(() => loadStokSettings(), [])
 
   const batasGudang = Number(settings.stokKritisGudang ?? 5)
@@ -84,6 +97,27 @@ export default function StokBarangPage({
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
   const [modalImportPenjualan, setModalImportPenjualan] = useState(false)
+  const [exportMenuOpen, setExportMenuOpen] = useState(false)
+  const [exporting, setExporting] = useState(false)
+  const exportMenuRef = useRef(null)
+
+  useEffect(() => {
+    if (!exportMenuOpen) return undefined
+    function handleOutsideClick(e) {
+      if (exportMenuRef.current && !exportMenuRef.current.contains(e.target)) {
+        setExportMenuOpen(false)
+      }
+    }
+    function handleKeyDown(e) {
+      if (e.key === 'Escape') setExportMenuOpen(false)
+    }
+    document.addEventListener('mousedown', handleOutsideClick)
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [exportMenuOpen])
 
   const muatDataStok = useCallback(async ({ withLoading = true } = {}) => {
     try {
@@ -1215,8 +1249,47 @@ export default function StokBarangPage({
     ]
   }
 
+  const visibleColumns = canManageStok
+    ? columns
+    : columns.filter((col) => col.key !== 'aksi' && col.key !== 'pilih')
+
   const tableData =
     mode === STOK_MODES.KEDALUWARSA ? kedaluwarsaRows : itemRows
+
+  const totalSemuaExport = useMemo(
+    () =>
+      mode === STOK_MODES.KEDALUWARSA
+        ? hitungTotalKloterAktif(barangAktif)
+        : barangAktif.length,
+    [mode, barangAktif]
+  )
+
+  function handleExportStok(scope) {
+    if (exporting) return
+    setExportMenuOpen(false)
+    setExporting(true)
+    setTimeout(() => {
+      try {
+        const result = eksporStokExcel({
+          mode,
+          scope,
+          filteredRows: tableData,
+          allBarang: barangAktif,
+          batasGudang,
+          batasDisplay,
+        })
+        if (result.count > 0) {
+          setPesanSukses(
+            `Berhasil mengekspor ${result.count.toLocaleString('id-ID')} data ke ${result.fileName}.`
+          )
+        }
+      } catch (err) {
+        alert(err.message || 'Gagal mengekspor data stok ke Excel.')
+      } finally {
+        setExporting(false)
+      }
+    }, 20)
+  }
 
   const getRowClassName = (row) => {
     let baseClass = ''
@@ -1262,11 +1335,67 @@ export default function StokBarangPage({
           <p className="text-sm text-slate-500 mt-0.5">{viewMeta.subtitle}</p>
         </div>
 
-        {viewMeta.hasHeaderActionSlot && (
-          <div
-            id="stok-header-actions"
-            className="flex flex-wrap items-center gap-2.5"
-          >
+        <div
+          id="stok-header-actions"
+          className="flex flex-wrap items-center gap-2.5"
+        >
+          {barangAktif.length > 0 && (
+            <div ref={exportMenuRef} className="relative">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={exporting}
+                aria-expanded={exportMenuOpen}
+                aria-haspopup="menu"
+                onClick={() => setExportMenuOpen((prev) => !prev)}
+              >
+                <Download size={16} className="mr-1.5" />
+                {exporting ? 'Mengekspor...' : 'Export Excel'}
+                <ChevronDown size={15} className="ml-1.5" />
+              </Button>
+
+              {exportMenuOpen && (
+                <div
+                  role="menu"
+                  className="absolute right-0 mt-2 w-72 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg z-30"
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={tableData.length === 0}
+                    onClick={() => handleExportStok('filter')}
+                    className="w-full rounded-lg px-3 py-2.5 text-left transition hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
+                    <p className="text-sm font-medium text-slate-800">
+                      Export Sesuai Filter
+                    </p>
+                    <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
+                      {tableData.length.toLocaleString('id-ID')}{' '}
+                      {mode === STOK_MODES.KEDALUWARSA ? 'kloter' : 'barang'} sesuai tampilan saat ini
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={totalSemuaExport === 0}
+                    onClick={() => handleExportStok('semua')}
+                    className="w-full rounded-lg px-3 py-2.5 text-left transition hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
+                    <p className="text-sm font-medium text-slate-800">
+                      Export Semua Data
+                    </p>
+                    <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
+                      {totalSemuaExport.toLocaleString('id-ID')}{' '}
+                      {mode === STOK_MODES.KEDALUWARSA ? 'kloter aktif' : 'barang'} (seluruh stok tanpa filter)
+                    </p>
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {canManageStok && viewMeta.hasHeaderActionSlot && (
             <Button
               type="button"
               onClick={() => setModalImportPenjualan(true)}
@@ -1274,11 +1403,9 @@ export default function StokBarangPage({
               <FileSpreadsheet size={16} className="mr-1.5" />
               Import Penjualan
             </Button>
-          </div>
-        )}
+          )}
 
-        {mode === STOK_MODES.KEDALUWARSA && (
-          <div className="flex flex-wrap items-center gap-2.5">
+          {canManageStok && mode === STOK_MODES.KEDALUWARSA && (
             <Button
               type="button"
               variant="danger"
@@ -1288,8 +1415,8 @@ export default function StokBarangPage({
               <PackageMinus size={16} className="mr-1.5" />
               Tarik Semua Expired ({kloterExpiredRows.length})
             </Button>
-          </div>
-        )}
+          )}
+        </div>
       </header>
 
       {barangAktif.length === 0 && !loading ? (
@@ -1345,7 +1472,7 @@ export default function StokBarangPage({
             </div>
           )}
 
-          {itemFokus && kloterFokus && (
+          {canManageStok && itemFokus && kloterFokus && (
             <BannerKloterFokus
               item={itemFokus}
               kloter={kloterFokus}
@@ -1355,7 +1482,7 @@ export default function StokBarangPage({
             />
           )}
 
-          {mode === STOK_MODES.KEDALUWARSA && selectedTarikRows.length > 0 && (
+          {canManageStok && mode === STOK_MODES.KEDALUWARSA && selectedTarikRows.length > 0 && (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
               <div className="text-sm text-amber-950 tabular-nums">
                 <strong>{selectedTarikRows.length} kloter</strong> dipilih • Total{' '}
@@ -1385,7 +1512,7 @@ export default function StokBarangPage({
 
           <section aria-label={`Tabel ${viewMeta.title.toLowerCase()}`}>
             <Table
-              columns={columns}
+              columns={visibleColumns}
               data={tableData}
               rowClassName={getRowClassName}
             />
@@ -1393,50 +1520,54 @@ export default function StokBarangPage({
         </>
       )}
 
-      <StokModals
-        modal={modal}
-        modalItem={modalItem}
-        modalKloter={modalKloter}
-        modalKloterList={modalKloterList}
-        gantiKloterModal={gantiKloterModal}
-        tutupModal={tutupModal}
-        stokGudang={stokGudang}
-        setStokGudang={setStokGudang}
-        stokDisplay={stokDisplay}
-        setStokDisplay={setStokDisplay}
-        tanggalKedaluwarsa={tanggalKedaluwarsa}
-        setTanggalKedaluwarsa={setTanggalKedaluwarsa}
-        jumlahKurang={jumlahKurang}
-        setJumlahKurang={setJumlahKurang}
-        alasanKurang={alasanKurang}
-        setAlasanKurang={setAlasanKurang}
-        catatan={catatan}
-        setCatatan={setCatatan}
-        error={error}
-        submitting={submitting}
-        simpanEdit={simpanEdit}
-        simpanKurangi={simpanKurangi}
-        simpanKurangiGudang={simpanKurangiGudang}
-        simpanHapus={simpanHapus}
-        tarikModal={tarikModal}
-        tutupTarikModal={tutupTarikModal}
-        alasanTarik={alasanTarik}
-        setAlasanTarik={setAlasanTarik}
-        alasanTarikPerItem={alasanTarikPerItem}
-        onChangeAlasanTarikItem={(id, val) =>
-          setAlasanTarikPerItem((prev) => ({ ...prev, [id]: val }))
-        }
-        catatanTarik={catatanTarik}
-        setCatatanTarik={setCatatanTarik}
-        errorTarik={errorTarik}
-        simpanTarik={simpanTarik}
-      />
+      {canManageStok && (
+        <>
+          <StokModals
+            modal={modal}
+            modalItem={modalItem}
+            modalKloter={modalKloter}
+            modalKloterList={modalKloterList}
+            gantiKloterModal={gantiKloterModal}
+            tutupModal={tutupModal}
+            stokGudang={stokGudang}
+            setStokGudang={setStokGudang}
+            stokDisplay={stokDisplay}
+            setStokDisplay={setStokDisplay}
+            tanggalKedaluwarsa={tanggalKedaluwarsa}
+            setTanggalKedaluwarsa={setTanggalKedaluwarsa}
+            jumlahKurang={jumlahKurang}
+            setJumlahKurang={setJumlahKurang}
+            alasanKurang={alasanKurang}
+            setAlasanKurang={setAlasanKurang}
+            catatan={catatan}
+            setCatatan={setCatatan}
+            error={error}
+            submitting={submitting}
+            simpanEdit={simpanEdit}
+            simpanKurangi={simpanKurangi}
+            simpanKurangiGudang={simpanKurangiGudang}
+            simpanHapus={simpanHapus}
+            tarikModal={tarikModal}
+            tutupTarikModal={tutupTarikModal}
+            alasanTarik={alasanTarik}
+            setAlasanTarik={setAlasanTarik}
+            alasanTarikPerItem={alasanTarikPerItem}
+            onChangeAlasanTarikItem={(id, val) =>
+              setAlasanTarikPerItem((prev) => ({ ...prev, [id]: val }))
+            }
+            catatanTarik={catatanTarik}
+            setCatatanTarik={setCatatanTarik}
+            errorTarik={errorTarik}
+            simpanTarik={simpanTarik}
+          />
 
-      <ImportPenjualanModal
-        isOpen={modalImportPenjualan}
-        onClose={() => setModalImportPenjualan(false)}
-        onSuccess={handleImportPenjualanSuccess}
-      />
+          <ImportPenjualanModal
+            isOpen={modalImportPenjualan}
+            onClose={() => setModalImportPenjualan(false)}
+            onSuccess={handleImportPenjualanSuccess}
+          />
+        </>
+      )}
     </div>
   )
 }

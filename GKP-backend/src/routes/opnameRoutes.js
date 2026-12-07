@@ -1,8 +1,8 @@
 const router = require('express').Router()
-const { authenticate } = require('../middleware/auth')
+const { authenticate, requireAdmin } = require('../middleware/auth')
 const c = require('../controllers/opnameController')
 
-router.use(authenticate)
+router.use(authenticate, requireAdmin)
 
 // Urutan penting: rute statis harus sebelum "/:id".
 router.get('/form', c.daftarForm)    // data untuk form opname (barang + kloter + stok sistem)

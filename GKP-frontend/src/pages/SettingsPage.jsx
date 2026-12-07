@@ -22,8 +22,11 @@ import {
   getDaftarResetPassword,
   getDaftarStaf,
   getStoredUser,
+  isSuperAdminRole,
   nonaktifkanStaf,
+  normalizeRole,
   ubahPasswordSaya,
+  ubahRoleStaf,
   verifikasiResetPassword,
   verifikasiStaf,
 } from '../services/userService'
@@ -145,13 +148,14 @@ const STATUS_LABEL = {
 
 export default function SettingsPage() {
   const user = getStoredUser()
-  const isSuperAdmin = user?.role === 'super_admin'
+  const isSuperAdmin = isSuperAdminRole(user?.role)
 
   const [settings, setSettings] = useState(loadSettings)
   const [saved, setSaved] = useState(false)
 
   const [staffList, setStaffList] = useState([])
   const [resetList, setResetList] = useState([])
+  const [pendingRoleChoice, setPendingRoleChoice] = useState({})
   const [loadingStaff, setLoadingStaff] = useState(false)
   const [actionUserId, setActionUserId] = useState(null)
   const [actionResetId, setActionResetId] = useState(null)
@@ -214,13 +218,36 @@ export default function SettingsPage() {
       if (!yakin) return
     }
 
+    const chosenRole =
+      action === 'approve' ? pendingRoleChoice[item.id_user] || 'staf' : undefined
+
     setActionUserId(item.id_user)
     setStaffNotice({ type: '', text: '' })
     try {
-      const res = await verifikasiStaf(item.id_user, action)
+      const res = await verifikasiStaf(item.id_user, action, chosenRole)
       setStaffNotice({ type: 'success', text: res.message })
       await loadStaff()
       window.dispatchEvent(new Event('staff-verification-updated'))
+    } catch (err) {
+      setStaffNotice({ type: 'error', text: err.message })
+    } finally {
+      setActionUserId(null)
+    }
+  }
+
+  async function handleChangeRole(item, roleBaru) {
+    if (roleBaru === normalizeRole(item.role)) return
+    const yakin = window.confirm(
+      `Ubah role akun "${item.nama}" (@${item.username}) menjadi ${formatRoleLabel(roleBaru)}?`
+    )
+    if (!yakin) return
+
+    setActionUserId(item.id_user)
+    setStaffNotice({ type: '', text: '' })
+    try {
+      const res = await ubahRoleStaf(item.id_user, roleBaru)
+      setStaffNotice({ type: 'success', text: res.message })
+      await loadStaff()
     } catch (err) {
       setStaffNotice({ type: 'error', text: err.message })
     } finally {
@@ -505,8 +532,8 @@ export default function SettingsPage() {
 
           <SettingCard
             icon={UserCheck}
-            title="Verifikasi Pendaftaran Staf"
-            description="Setujui atau tolak permohonan akun staf gudang baru sebelum dapat login."
+            title="Verifikasi Pendaftaran Akun"
+            description="Setujui atau tolak permohonan akun baru serta tentukan rolenya sebelum dapat login."
             badge={
               pendingUsers.length > 0 ? (
                 <span className="px-2.5 py-1 rounded-full bg-rose-100 text-rose-700 text-xs font-semibold">
@@ -522,12 +549,13 @@ export default function SettingsPage() {
               </div>
             ) : pendingUsers.length === 0 ? (
               <p className="text-xs text-slate-400 py-4 text-center">
-                Belum ada permohonan pendaftaran staf baru.
+                Belum ada permohonan pendaftaran akun baru.
               </p>
             ) : (
               <div className="divide-y divide-slate-100">
                 {pendingUsers.map((item) => {
                   const busy = actionUserId === item.id_user
+                  const selectedRole = pendingRoleChoice[item.id_user] || 'staf'
                   return (
                     <div
                       key={item.id_user}
@@ -539,7 +567,22 @@ export default function SettingsPage() {
                           @{item.username} • Daftar {formatTanggal(String(item.created_at).slice(0, 10))}
                         </p>
                       </div>
-                      <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <select
+                          value={selectedRole}
+                          disabled={busy}
+                          aria-label={`Pilih role untuk ${item.nama}`}
+                          onChange={(e) =>
+                            setPendingRoleChoice((prev) => ({
+                              ...prev,
+                              [item.id_user]: e.target.value,
+                            }))
+                          }
+                          className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-violet-200 focus:border-violet-300 disabled:opacity-50"
+                        >
+                          <option value="staf">Staf</option>
+                          <option value="admin">Admin</option>
+                        </select>
                         <button
                           type="button"
                           disabled={busy}
@@ -631,17 +674,17 @@ export default function SettingsPage() {
 
           <SettingCard
             icon={Users}
-            title="Daftar Akun Staf Gudang"
-            description="Nonaktifkan akun staf yang sudah resign atau tidak aktif. Riwayat transaksi lama tetap tersimpan."
+            title="Daftar Akun Pengguna"
+            description="Atur role Admin atau Staf dan nonaktifkan akun yang sudah tidak aktif. Riwayat transaksi lama tetap tersimpan."
           >
             {loadingStaff ? (
               <div className="flex items-center justify-center py-6 text-slate-400 text-xs gap-2">
                 <Loader2 size={16} className="animate-spin" />
-                <span>Memuat daftar staf...</span>
+                <span>Memuat daftar akun...</span>
               </div>
             ) : processedUsers.length === 0 ? (
               <p className="text-xs text-slate-400 py-4 text-center">
-                Belum ada akun staf terdaftar.
+                Belum ada akun pengguna terdaftar.
               </p>
             ) : (
               <div className="divide-y divide-slate-100">
@@ -649,6 +692,7 @@ export default function SettingsPage() {
                   const busy = actionUserId === item.id_user
                   const isAktif = item.status === 'aktif' && item.is_deleted === 0
                   const statusKey = isAktif ? 'aktif' : item.status
+                  const normalizedItemRole = normalizeRole(item.role)
                   return (
                     <div
                       key={item.id_user}
@@ -675,15 +719,27 @@ export default function SettingsPage() {
                       </div>
 
                       {isAktif && (
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => handleDeactivate(item)}
-                          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 text-xs font-medium hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 transition disabled:opacity-50 shrink-0 self-start sm:self-center"
-                        >
-                          <UserX size={14} />
-                          Nonaktifkan
-                        </button>
+                        <div className="flex flex-wrap items-center gap-2 shrink-0 self-start sm:self-center">
+                          <select
+                            value={normalizedItemRole}
+                            disabled={busy}
+                            aria-label={`Ubah role untuk ${item.nama}`}
+                            onChange={(e) => handleChangeRole(item, e.target.value)}
+                            className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-violet-200 focus:border-violet-300 disabled:opacity-50"
+                          >
+                            <option value="staf">Staf</option>
+                            <option value="admin">Admin</option>
+                          </select>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => handleDeactivate(item)}
+                            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 text-xs font-medium hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 transition disabled:opacity-50"
+                          >
+                            <UserX size={14} />
+                            Nonaktifkan
+                          </button>
+                        </div>
                       )}
                     </div>
                   )

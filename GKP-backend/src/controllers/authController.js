@@ -2,8 +2,11 @@ const bcrypt = require('bcryptjs')
 const jwt = require('jsonwebtoken')
 const AppError = require('../utils/AppError')
 const userModel = require('../models/userModel')
+const { normalizeRole } = require('../middleware/auth')
 const { sendSuccess } = require('../utils/response')
 const { asyncHandler, requireString, requirePositiveInt } = require('../utils/helpers')
+
+const ASSIGNABLE_ROLES = ['admin', 'staf']
 
 const DUMMY_HASH = bcrypt.hashSync('dummy-password-penyeimbang-waktu', 10)
 const USERNAME_RE = /^[a-zA-Z0-9._]{3,30}$/
@@ -59,7 +62,7 @@ exports.register = asyncHandler(async (req, res) => {
       id_user: idUser,
       username,
       nama,
-      role: 'staf_gudang',
+      role: 'staf',
       status: 'pending',
     },
   })
@@ -94,7 +97,7 @@ exports.login = asyncHandler(async (req, res) => {
     id_user: user.id_user,
     username: user.username,
     nama: user.nama,
-    role: user.role,
+    role: normalizeRole(user.role),
   }
   const expiresIn = process.env.JWT_EXPIRES_IN || '8h'
   const token = jwt.sign(profile, process.env.JWT_SECRET, {
@@ -261,10 +264,15 @@ exports.verifyUser = asyncHandler(async (req, res) => {
   }
 
   if (action === 'approve') {
-    await userModel.updateStatus(idUser, { status: 'aktif', isDeleted: 0 })
+    const rawRole = req.body?.role ? String(req.body.role).trim().toLowerCase() : 'staf'
+    const roleDipilih = rawRole === 'staf_gudang' ? 'staf' : rawRole
+    if (!ASSIGNABLE_ROLES.includes(roleDipilih)) {
+      throw new AppError('Role harus bernilai "admin" atau "staf".', 400)
+    }
+    await userModel.updateStatus(idUser, { status: 'aktif', isDeleted: 0, role: roleDipilih })
     return sendSuccess(res, {
-      message: `Akun "${target.nama}" (${target.username}) berhasil diverifikasi dan diaktifkan.`,
-      data: { id_user: idUser, status: 'aktif' },
+      message: `Akun "${target.nama}" (${target.username}) berhasil diverifikasi dan diaktifkan sebagai ${roleDipilih === 'admin' ? 'Admin' : 'Staf'}.`,
+      data: { id_user: idUser, status: 'aktif', role: roleDipilih },
     })
   }
 
@@ -272,6 +280,36 @@ exports.verifyUser = asyncHandler(async (req, res) => {
   return sendSuccess(res, {
     message: `Permohonan akun "${target.nama}" (${target.username}) ditolak.`,
     data: { id_user: idUser, status: 'ditolak' },
+  })
+})
+
+exports.updateUserRole = asyncHandler(async (req, res) => {
+  const idUser = requirePositiveInt(req.params.id, 'id_user')
+  const rawRole = requireString(req.body?.role, 'Role', { max: 30 }).toLowerCase()
+  const roleBaru = rawRole === 'staf_gudang' ? 'staf' : rawRole
+
+  if (!ASSIGNABLE_ROLES.includes(roleBaru)) {
+    throw new AppError('Role harus bernilai "admin" atau "staf".', 400)
+  }
+  if (idUser === req.user.id_user) {
+    throw new AppError('Anda tidak dapat mengubah role akun Anda sendiri.', 400)
+  }
+
+  const target = await userModel.findById(idUser)
+  if (!target) {
+    throw new AppError('Akun pengguna tidak ditemukan.', 404)
+  }
+  if (target.role === 'super_admin') {
+    throw new AppError('Role akun Super Admin tidak dapat diubah.', 403)
+  }
+  if (target.status !== 'aktif' || Number(target.is_deleted) !== 0) {
+    throw new AppError('Hanya akun aktif yang dapat diubah rolenya.', 400)
+  }
+
+  await userModel.updateRole(idUser, roleBaru)
+  return sendSuccess(res, {
+    message: `Role akun "${target.nama}" (@${target.username}) berhasil diubah menjadi ${roleBaru === 'admin' ? 'Admin' : 'Staf'}.`,
+    data: { id_user: idUser, role: roleBaru },
   })
 })
 

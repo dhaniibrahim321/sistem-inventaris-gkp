@@ -5,6 +5,18 @@ export async function registerStaf(data) {
   return response.data
 }
 
+export async function syncCurrentUser() {
+  const response = await apiClient.get('/auth/me')
+  const user = response.data?.data?.user
+  if (user && typeof user === 'object') {
+    const normalized = { ...user, role: normalizeRole(user.role) }
+    localStorage.setItem('user', JSON.stringify(normalized))
+    window.dispatchEvent(new Event('auth-user-updated'))
+    return normalized
+  }
+  return null
+}
+
 export async function getDaftarStaf() {
   const response = await apiClient.get('/auth/users')
   return response.data?.data
@@ -15,8 +27,14 @@ export async function getPendingCount() {
   return Number(response.data?.data?.pending_count || 0)
 }
 
-export async function verifikasiStaf(idUser, action) {
-  const response = await apiClient.patch(`/auth/users/${idUser}/verify`, { action })
+export async function verifikasiStaf(idUser, action, role) {
+  const payload = role ? { action, role } : { action }
+  const response = await apiClient.patch(`/auth/users/${idUser}/verify`, payload)
+  return response.data
+}
+
+export async function ubahRoleStaf(idUser, role) {
+  const response = await apiClient.patch(`/auth/users/${idUser}/role`, { role })
   return response.data
 }
 
@@ -56,8 +74,25 @@ export function getStoredUser() {
 
 export { clearAuthSession }
 
+export function normalizeRole(role) {
+  const raw = String(role || '').trim().toLowerCase()
+  if (raw === 'super_admin') return 'super_admin'
+  if (raw === 'admin') return 'admin'
+  return 'staf'
+}
+
+export function isSuperAdminRole(role) {
+  return normalizeRole(role) === 'super_admin'
+}
+
+export function isAdminOrAbove(role) {
+  const norm = normalizeRole(role)
+  return norm === 'super_admin' || norm === 'admin'
+}
+
 export function formatRoleLabel(role) {
-  if (role === 'super_admin') return 'Super Admin'
-  if (role === 'staf_gudang' || role === 'admin_gudang') return 'Staf Gudang'
-  return role || 'Staf Gudang'
+  const norm = normalizeRole(role)
+  if (norm === 'super_admin') return 'Super Admin'
+  if (norm === 'admin') return 'Admin'
+  return 'Staf'
 }

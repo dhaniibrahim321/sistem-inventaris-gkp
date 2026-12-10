@@ -1,0 +1,83 @@
+services:
+  db:
+    image: mariadb:10.11
+    restart: unless-stopped
+    mem_limit: 256m
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --default-time-zone=+07:00
+      - --performance-schema=OFF
+      - --innodb-buffer-pool-size=32M
+      - --innodb-log-buffer-size=4M
+      - --max-connections=30
+      - --table-open-cache=256
+      - --tmp-table-size=8M
+      - --max-heap-table-size=8M
+      - --skip-name-resolve
+    environment:
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?DB_ROOT_PASSWORD wajib diisi di file .env}
+      MARIADB_DATABASE: ${DB_NAME:-sigkp}
+      MARIADB_USER: ${DB_USER:-sigkp_user}
+      MARIADB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD wajib diisi di file .env}
+      MARIADB_AUTO_UPGRADE: 1
+      TZ: ${APP_TIMEZONE:-Asia/Jakarta}
+    volumes:
+      - sigkp_db_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  backend:
+    image: ${DOCKERHUB_USERNAME:-sigkp}/sigkp-backend:${IMAGE_TAG:-latest}
+    build:
+      context: ./GKP-backend
+    restart: unless-stopped
+    mem_limit: 192m
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      NODE_OPTIONS: --max-old-space-size=128
+      PORT: 5000
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:8080}
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_USER: ${DB_USER:-sigkp_user}
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD wajib diisi di file .env}
+      DB_NAME: ${DB_NAME:-sigkp}
+      DB_SSL: ${DB_SSL:-false}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET wajib diisi minimal 32 karakter di file .env}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-12h}
+      APP_TIMEZONE: ${APP_TIMEZONE:-Asia/Jakarta}
+      TZ: ${APP_TIMEZONE:-Asia/Jakarta}
+      MAX_JUMLAH_TRANSAKSI: ${MAX_JUMLAH_TRANSAKSI:-1000000}
+      STOK_KRITIS_LIMIT: ${STOK_KRITIS_LIMIT:-10}
+      KEDALUWARSA_HARI: ${KEDALUWARSA_HARI:-30}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      ADMIN_NAMA: ${ADMIN_NAMA:-Super Admin SIGKP}
+      RUN_DB_INIT: ${RUN_DB_INIT:-true}
+      RUN_DB_SEED: ${RUN_DB_SEED:-true}
+
+  frontend:
+    image: ${DOCKERHUB_USERNAME:-sigkp}/sigkp-frontend:${IMAGE_TAG:-latest}
+    build:
+      context: ./GKP-frontend
+      args:
+        VITE_API_BASE_URL: /api
+    restart: unless-stopped
+    mem_limit: 64m
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${APP_PORT:-8080}:80"
+
+volumes:
+  sigkp_db_data:

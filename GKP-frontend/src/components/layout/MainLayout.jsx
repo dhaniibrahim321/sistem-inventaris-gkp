@@ -107,12 +107,16 @@ export default function MainLayout() {
     <div className="min-h-screen bg-slate-50">
       <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
 
-      <div className="lg:ml-64">
+      <div className="flex min-h-screen flex-col lg:ml-64">
         <Header onMenuClick={() => setSidebarOpen(true)} />
 
-        <main className="p-4 sm:p-6">
+        <main className="flex-1 p-4 sm:p-6">
           <Outlet />
         </main>
+
+        <footer className="border-t border-slate-200/80 px-4 py-3 text-center text-xs text-slate-500 sm:px-6">
+          &copy; 2026 Gudang Kosmetik Purwokerto. Seluruh hak cipta dilindungi.
+        </footer>
       </div>
     </div>
   )

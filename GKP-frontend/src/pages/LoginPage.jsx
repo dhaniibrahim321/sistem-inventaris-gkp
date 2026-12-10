@@ -254,7 +254,7 @@ export default function LoginPage({ onLoginSuccess }) {
   }
 
   return (
-    <div className="relative flex min-h-screen items-center overflow-hidden bg-[#17112B]">
+    <div className="relative flex min-h-screen flex-col overflow-hidden bg-[#17112B]">
       <img
         src={loginBg}
         alt=""
@@ -271,7 +271,8 @@ export default function LoginPage({ onLoginSuccess }) {
         }}
       />
 
-      <div className="relative z-10 mx-auto grid w-full max-w-6xl grid-cols-1 items-center gap-10 px-5 py-10 sm:px-8 lg:grid-cols-12 lg:gap-12 lg:px-12">
+      <div className="relative z-10 mx-auto flex w-full max-w-6xl flex-1 items-center px-5 py-10 sm:px-8 lg:px-12">
+        <div className="grid w-full grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-12">
         <div className="lg:col-span-7">
           <img
             src={logoGKP}
@@ -619,7 +620,12 @@ export default function LoginPage({ onLoginSuccess }) {
             )}
           </div>
         </div>
+        </div>
       </div>
+
+      <footer className="relative z-10 px-5 pb-5 text-center text-xs text-[#E6E0FF]">
+        &copy; 2026 Gudang Kosmetik Purwokerto. Seluruh hak cipta dilindungi.
+      </footer>
     </div>
   )
 }

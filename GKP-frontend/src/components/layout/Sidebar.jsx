@@ -268,6 +268,10 @@ export default function Sidebar({ isOpen = false, onClose }) {
             <LogOut size={18} />
             <span>Keluar</span>
           </button>
+          <p className="mt-3 text-center text-[10px] leading-snug text-slate-800/75">
+            &copy; 2026 Gudang Kosmetik Purwokerto.
+            <span className="block">Seluruh hak cipta dilindungi.</span>
+          </p>
         </div>
       </aside>
     </>

@@ -5,7 +5,7 @@ export const jenisAktivitasList = [
   { value: 'pergerakan', label: 'Pergerakan ke Display' },
   { value: 'transfer', label: 'Transfer Cabang' },
   { value: 'penjualan', label: 'Penjualan' },
-  { value: 'retur', label: 'Tarik / Retur Kedaluwarsa' },
+  { value: 'retur', label: 'Retur, Rusak & Kedaluwarsa' },
   { value: 'stok', label: 'Penyesuaian / Pengurangan Stok' },
   { value: 'opname', label: 'Stok Opname' },
   { value: 'barang', label: 'Data Barang' },

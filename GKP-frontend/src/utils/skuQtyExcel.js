@@ -6,6 +6,10 @@ import {
   normalisasiHeader,
   rapikanSpasi,
 } from './excelImport.js'
+import {
+  downloadStyledReportExcel,
+  downloadStyledTemplateExcel,
+} from './styledExcel'
 
 const SKU_ALIASES = [
   'sku',
@@ -50,8 +54,12 @@ const QTY_PRIORITY_ALIASES = [
   'qty fisik',
   'qty pindah',
   'qty transfer',
+  'qty retur',
+  'qty keluar',
   'jumlah pindah',
   'jumlah transfer',
+  'jumlah retur',
+  'jumlah keluar',
 ]
 
 const QTY_FALLBACK_ALIASES = ['qty', 'quantity', 'jumlah', 'kuantitas', 'jml', 'qty trf', 'stok', 'stock', 'fisik']
@@ -319,37 +327,107 @@ export function extractSkuQtyItems(sheetInfo) {
   }
 }
 
-export function unduhTemplatePergerakanExcel() {
-  const headers = ['SKU', 'Brand', 'Varian', 'Qty']
-  const worksheet = XLSX.utils.aoa_to_sheet([headers])
-  worksheet['!cols'] = [{ wch: 22 }, { wch: 22 }, { wch: 22 }, { wch: 12 }]
-  const workbook = XLSX.utils.book_new()
-  XLSX.utils.book_append_sheet(workbook, worksheet, 'Pergerakan Display')
-  XLSX.writeFile(workbook, 'Template_Import_Pergerakan_Display_SIGKP.xlsx')
+export async function unduhTemplatePergerakanExcel() {
+  await downloadStyledTemplateExcel({
+    fileName: 'Template_Import_Pergerakan_Display_SIGKP.xlsx',
+    sheetName: 'Pergerakan Display',
+    headers: ['SKU', 'Brand', 'Varian', 'Qty'],
+    colWidths: [24, 22, 24, 14],
+    textCols: [0],
+    numberCols: [3],
+    guideTitle: 'PANDUAN PENGISIAN — TEMPLATE PERGERAKAN GUDANG KE DISPLAY',
+    guideColumns: [
+      { name: 'SKU', required: true, desc: 'Kode SKU / barcode produk sesuai data barang SIGKP.', example: '8992821100309' },
+      { name: 'Brand', required: false, desc: 'Nama brand produk (bantu pengecekan manual).', example: 'Acnes' },
+      { name: 'Varian', required: false, desc: 'Varian atau ukuran produk.', example: '100 gr' },
+      { name: 'Qty', required: true, desc: 'Jumlah pcs yang dipindahkan dari Gudang ke Display (bilangan bulat > 0).', example: '6' },
+    ],
+    guideNotes: [
+      'Isi data mulai baris ke-2 pada sheet "Pergerakan Display". Kolom SKU sudah diformat sebagai teks.',
+      'Sistem otomatis memindahkan stok dari kloter gudang dengan tanggal kedaluwarsa terdekat (FIFO).',
+    ],
+    exampleRows: [
+      ['8992821100309', 'Acnes', '100 gr', 6],
+      ['8998866108492', 'Azzura', '01 Light beige', 4],
+    ],
+  })
 }
 
-export function unduhTemplateTransferExcel() {
-  const headers = ['SKU', 'Brand', 'Varian', 'Qty']
-  const worksheet = XLSX.utils.aoa_to_sheet([headers])
-  worksheet['!cols'] = [{ wch: 22 }, { wch: 22 }, { wch: 22 }, { wch: 12 }]
-  const workbook = XLSX.utils.book_new()
-  XLSX.utils.book_append_sheet(workbook, worksheet, 'Transfer Cabang')
-  XLSX.writeFile(workbook, 'Template_Import_Transfer_Cabang_SIGKP.xlsx')
+export async function unduhTemplateTransferExcel() {
+  await downloadStyledTemplateExcel({
+    fileName: 'Template_Import_Transfer_Cabang_SIGKP.xlsx',
+    sheetName: 'Transfer Cabang',
+    headers: ['SKU', 'Brand', 'Varian', 'Qty'],
+    colWidths: [24, 22, 24, 14],
+    textCols: [0],
+    numberCols: [3],
+    guideTitle: 'PANDUAN PENGISIAN — TEMPLATE TRANSFER CABANG SIGKP',
+    guideColumns: [
+      { name: 'SKU', required: true, desc: 'Kode SKU / barcode produk sesuai data barang SIGKP.', example: '8992821100309' },
+      { name: 'Brand', required: false, desc: 'Nama brand produk.', example: 'Acnes' },
+      { name: 'Varian', required: false, desc: 'Varian atau ukuran produk.', example: '100 gr' },
+      { name: 'Qty', required: true, desc: 'Jumlah qty fisik yang diterima cabang (bilangan bulat > 0).', example: '5' },
+    ],
+    guideNotes: [
+      'Anda juga dapat langsung meng-upload file Excel mentah Scan Cabang dari GKP tanpa harus menyalin ke template ini.',
+      'Sistem otomatis mendahulukan pemotongan stok Gudang secara FIFO, lalu Display jika Gudang kurang.',
+    ],
+    exampleRows: [
+      ['8992821100309', 'Acnes', '100 gr', 5],
+      ['8998866108492', 'Azzura', '01 Light beige', 3],
+    ],
+  })
 }
 
-export function unduhDaftarSkuKurangExcel(rows, namaFilePrefix = 'Daftar_SKU_Stok_Kurang') {
-  const headers = ['SKU', 'Nama Produk', 'Varian', 'Qty Diminta', 'Stok Tersedia', 'Keterangan']
-  const body = rows.map((r) => [
+export async function unduhTemplateReturExcel() {
+  await downloadStyledTemplateExcel({
+    fileName: 'Template_Import_Retur_Barang_Rusak_SIGKP.xlsx',
+    sheetName: 'Retur & Barang Rusak',
+    headers: ['SKU', 'Nama Produk', 'Varian', 'Qty'],
+    colWidths: [24, 34, 22, 14],
+    textCols: [0],
+    numberCols: [3],
+    guideTitle: 'PANDUAN PENGISIAN — TEMPLATE RETUR & BARANG RUSAK SIGKP',
+    guideColumns: [
+      { name: 'SKU', required: true, desc: 'Kode SKU / barcode produk sesuai data barang SIGKP.', example: '8992821100309' },
+      { name: 'Nama Produk', required: false, desc: 'Nama produk (bantu pengecekan manual).', example: 'Acnes Creamy Wash' },
+      { name: 'Varian', required: false, desc: 'Varian atau ukuran produk.', example: '100 gr' },
+      { name: 'Qty', required: true, desc: 'Jumlah pcs barang retur/rusak yang dikeluarkan (bilangan bulat > 0).', example: '3' },
+    ],
+    guideNotes: [
+      'Anda juga dapat langsung meng-upload file CSV mentah stok keluar dari GKP (kolom product, variant, sku, qty) tanpa perlu Text to Columns.',
+      'Pilih Kategori (Retur ke Supplier / Barang Rusak) dan Sumber Stok (Gudang / Display) pada form sebelum klik Proses Import.',
+    ],
+    exampleRows: [
+      ['8992821100309', 'Acnes Creamy Wash', '100 gr', 3],
+      ['8998866108492', 'Azzura Loose Powder Fresh Look', '01 Light beige', 2],
+    ],
+  })
+}
+
+export async function unduhDaftarSkuKurangExcel(rows, namaFilePrefix = 'Daftar_SKU_Stok_Kurang') {
+  const headers = ['No', 'SKU', 'Nama Produk', 'Varian', 'Qty Diminta', 'Stok Tersedia', 'Keterangan']
+  const body = (rows || []).map((r, idx) => [
+    idx + 1,
     r.sku || '-',
     r.nama_barang || '-',
     r.varian || '-',
-    r.qty ?? r.butuh ?? 0,
-    r.stok_tersedia ?? r.stok_gudang_tersedia ?? r.tersedia ?? 0,
+    Number(r.qty ?? r.butuh ?? 0),
+    Number(r.stok_tersedia ?? r.stok_gudang_tersedia ?? r.tersedia ?? 0),
     r.alasan || 'Stok tidak mencukupi',
   ])
-  const worksheet = XLSX.utils.aoa_to_sheet([headers, ...body])
-  worksheet['!cols'] = [{ wch: 20 }, { wch: 32 }, { wch: 18 }, { wch: 14 }, { wch: 14 }, { wch: 36 }]
-  const workbook = XLSX.utils.book_new()
-  XLSX.utils.book_append_sheet(workbook, worksheet, 'Stok Kurang')
-  XLSX.writeFile(workbook, `${namaFilePrefix}.xlsx`)
+
+  await downloadStyledReportExcel({
+    fileName: `${namaFilePrefix}.xlsx`,
+    sheetName: 'Stok Kurang',
+    title: 'DAFTAR SKU DENGAN STOK TIDAK MENCUKUPI',
+    subtitle: `Total ${body.length.toLocaleString('id-ID')} SKU dilewati • Diunduh ${new Date().toLocaleString('id-ID')}`,
+    headers,
+    rows: body,
+    colWidths: [6, 20, 34, 20, 14, 15, 38],
+    alignments: ['center', 'left', 'left', 'left', 'right', 'right', 'left'],
+    numberCols: [0, 4, 5],
+    textCols: [1],
+    boldCols: [4],
+  })
 }

@@ -10,13 +10,6 @@ const ALASAN_PENGURANGAN = [
   'Lainnya',
 ]
 
-const ALASAN_TARIK = [
-  'Retur ke Supplier',
-  'Pemusnahan / Kedaluwarsa',
-  'Rusak / Pecah',
-  'Lainnya',
-]
-
 export function BannerKloterFokus({ item, kloter, onEdit, onHapus, onTutup }) {
   const sisa = sisaHari(kloter.tanggalKadaluarsa)
   const sudahLewat = sisa !== null && sisa <= 0
@@ -119,10 +112,6 @@ export default function StokModals({
   simpanHapus,
   tarikModal,
   tutupTarikModal,
-  alasanTarik,
-  setAlasanTarik,
-  alasanTarikPerItem = {},
-  onChangeAlasanTarikItem,
   catatanTarik,
   setCatatanTarik,
   errorTarik,
@@ -441,73 +430,37 @@ export default function StokModals({
               </div>
             </div>
 
-            <div>
-              <label
-                htmlFor="tujuan-penarikan"
-                className="block text-sm font-medium text-slate-700 mb-1"
-              >
-                {tarikRows.length > 1
-                  ? 'Tujuan Penarikan (Default Semua)'
-                  : 'Tujuan Penarikan'}
-              </label>
-              <select
-                id="tujuan-penarikan"
-                value={alasanTarik}
-                onChange={(e) => setAlasanTarik(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#8A7CD9] focus:border-[#8A7CD9]"
-              >
-                {ALASAN_TARIK.map((opsi) => (
-                  <option key={opsi} value={opsi}>
-                    {opsi}
-                  </option>
-                ))}
-              </select>
+            <div className="flex items-center justify-between rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
+              <span>Kategori Penarikan</span>
+              <span className="font-semibold">Kedaluwarsa</span>
             </div>
 
             <div className="max-h-56 overflow-y-auto divide-y divide-slate-100 rounded-lg border border-slate-200">
-              {tarikRows.slice(0, 50).map((row) => {
-                const keyId = String(row.kloterId)
-                const tujuanItem = alasanTarikPerItem[keyId] ?? alasanTarik
-                return (
-                  <div
-                    key={row.kloterId}
-                    className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <p className="font-medium text-slate-800 truncate">
-                        {row.nama}
-                        {row.varian ? ` (${row.varian})` : ''}
-                      </p>
-                      <p className="text-slate-500">
-                        {row.namaKloter} • Exp. {formatBulanTahun(row.tanggalKadaluarsa)} •{' '}
-                        <span className="font-semibold text-slate-700 tabular-nums">
-                          {row.stokGudang + row.stokDisplay} pcs
-                        </span>{' '}
-                        <span className="text-slate-400 tabular-nums">
-                          (G:{row.stokGudang}/D:{row.stokDisplay})
-                        </span>
-                      </p>
-                    </div>
-                    {tarikRows.length > 1 && (
-                      <select
-                        aria-label={`Tujuan penarikan ${row.nama} ${row.namaKloter}`}
-                        value={tujuanItem}
-                        onChange={(e) => onChangeAlasanTarikItem?.(keyId, e.target.value)}
-                        className="shrink-0 rounded-md border border-slate-300 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#8A7CD9]"
-                      >
-                        {ALASAN_TARIK.map((opsi) => (
-                          <option key={opsi} value={opsi}>
-                            {opsi}
-                          </option>
-                        ))}
-                      </select>
-                    )}
+              {tarikRows.slice(0, 50).map((row) => (
+                <div
+                  key={row.kloterId}
+                  className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="font-medium text-slate-800 truncate">
+                      {row.nama}
+                      {row.varian ? ` (${row.varian})` : ''}
+                    </p>
+                    <p className="text-slate-500">
+                      {row.namaKloter} • Exp. {formatBulanTahun(row.tanggalKadaluarsa)} •{' '}
+                      <span className="font-semibold text-slate-700 tabular-nums">
+                        {row.stokGudang + row.stokDisplay} pcs
+                      </span>{' '}
+                      <span className="text-slate-400 tabular-nums">
+                        (G:{row.stokGudang}/D:{row.stokDisplay})
+                      </span>
+                    </p>
                   </div>
-                )
-              })}
+                </div>
+              ))}
               {tarikRows.length > 50 && (
                 <div className="px-3 py-2 text-center text-xs text-slate-500 bg-slate-50">
-                  +{tarikRows.length - 50} kloter lainnya mengikuti tujuan default di atas
+                  +{tarikRows.length - 50} kloter kedaluwarsa lainnya ikut ditarik
                 </div>
               )}
             </div>
@@ -517,7 +470,7 @@ export default function StokModals({
               name="catatan-tarik"
               value={catatanTarik}
               onChange={(e) => setCatatanTarik(e.target.value)}
-              placeholder="Contoh: Nota retur ke distributor atau berita acara penarikan bulan ini."
+              placeholder="Contoh: Penarikan barang H-3 bulan ED atau berita acara pemusnahan bulan ini."
             />
 
             {errorTarik && <p className="text-sm text-red-600">{errorTarik}</p>}

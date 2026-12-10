@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import {
   Search,
@@ -71,11 +71,18 @@ export default function PergerakanPage({
   const [modalImportOpen, setModalImportOpen] = useState(false)
 
   const handledLocationIdRef = useRef(null)
+  const [barangCache, setBarangCache] = useState({})
+  const filterParamsRef = useRef({})
 
-  async function muatDataBarang() {
+  const muatDataBarang = useCallback(async (paramsOverride = null) => {
     setLoading(true)
     try {
-      const res = await getDaftarStok({ limit: 30000 })
+      const params = paramsOverride ?? filterParamsRef.current ?? {}
+      const res = await getDaftarStok({
+        ...params,
+        has_gudang: 1,
+        limit: 500,
+      })
       if (res?.data && Array.isArray(res.data)) {
         const mapped = res.data.map((b) => ({
           id: b.id_barang,
@@ -99,6 +106,11 @@ export default function PergerakanPage({
             sisaHari: k.sisa_hari,
           })),
         }))
+        setBarangCache((prev) => {
+          const next = { ...prev }
+          for (const item of mapped) next[String(item.id)] = item
+          return next
+        })
         setDbBarang(mapped)
       }
     } catch (err) {
@@ -106,23 +118,32 @@ export default function PergerakanPage({
     } finally {
       setLoading(false)
     }
-  }
+  }, [])
 
   useEffect(() => {
-    muatDataBarang()
-  }, [])
+    const nextParams = {
+      ...(search.trim() ? { search: search.trim() } : {}),
+      ...(brandFilter.trim() ? { brand: brandFilter.trim() } : {}),
+      ...(varianFilter.trim() ? { varian: varianFilter.trim() } : {}),
+    }
+    filterParamsRef.current = nextParams
+    const timer = setTimeout(() => {
+      muatDataBarang(nextParams)
+    }, 250)
+    return () => clearTimeout(timer)
+  }, [search, brandFilter, varianFilter, muatDataBarang])
 
   const barangAktif = dbBarang ?? barang
   const location = useLocation()
   const barangIdAwal = location.state?.barangId ?? null
 
   const barangById = useMemo(() => {
-    const map = new Map()
+    const map = new Map(Object.entries(barangCache))
     for (const item of barangAktif) {
       map.set(String(item.id), item)
     }
     return map
-  }, [barangAktif])
+  }, [barangAktif, barangCache])
 
   function tambahKeKeranjang(item) {
     if (!item) return
@@ -424,9 +445,7 @@ export default function PergerakanPage({
 
         <Button
           type="button"
-          variant="outline"
           onClick={() => setModalImportOpen(true)}
-          className="border-[#8A7CD9] text-[#5B528D] hover:bg-[#8A7CD9]/10"
         >
           <FileSpreadsheet size={16} className="mr-1.5" />
           Import Excel

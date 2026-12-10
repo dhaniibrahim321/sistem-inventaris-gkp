@@ -1,6 +1,7 @@
 
 const barangModel = require('../models/barangModel');
 const AppError = require('../utils/AppError');
+const { parsePagination, paginationMeta } = require('../utils/query');
 const {
   asyncHandler,
   requireString,
@@ -40,14 +41,21 @@ function parseFotoUrl(value) {
   );
 }
 
-// GET: Menampilkan semua barang
 const getAll = asyncHandler(async (req, res) => {
-  const { q = '', brand = '' } = req.query;
-  const data = await barangModel.getAll(q, brand);
+  const pg = parsePagination(req.query, { defaultLimit: 500, maxLimit: 500 });
+  const { q = '', brand = '', varian = '' } = req.query;
+  const { data, total } = await barangModel.getAll({
+    q,
+    brand,
+    varian,
+    limit: pg.limit,
+    offset: pg.offset,
+  });
 
   res.json({
     success: true,
-    data
+    data,
+    meta: paginationMeta(pg, total),
   });
 });
 

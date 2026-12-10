@@ -1,6 +1,6 @@
 const pool = require('../config/db')
 const AppError = require('../utils/AppError')
-const { withTransaction } = require('../utils/helpers')
+const { withTransaction, escapeLike } = require('../utils/helpers')
 
 // jumlah_awal = total yang pernah dicatat masuk untuk kloter tsb (log_barang_masuk).
 // Fallback ke stok saat ini jika kloter belum punya log masuk.
@@ -47,24 +47,73 @@ async function ambilKloterUntukBarang(idBarangList) {
   return peta
 }
 
-// Daftar stok per barang (+ daftar kloter di tiap barang).
-async function daftar({ search, brand, status, batas, limit, offset, likeSearch }) {
+async function daftar({
+  search = '',
+  brand = '',
+  varian = '',
+  status = '',
+  lokasi = '',
+  mode = '',
+  hasStock = false,
+  hasGudang = false,
+  hasDisplay = false,
+  batas = 10,
+  limit = 500,
+  offset = 0,
+}) {
   const where = ['b.is_deleted = 0']
   const params = []
-  if (search) {
+
+  const searchTerms = String(search || '').trim().split(/\s+/).filter(Boolean)
+  for (const term of searchTerms) {
+    const like = `%${escapeLike(term)}%`
     where.push('(b.sku LIKE ? OR b.nama_barang LIKE ? OR b.varian LIKE ? OR b.brand LIKE ?)')
-    params.push(likeSearch, likeSearch, likeSearch, likeSearch)
+    params.push(like, like, like, like)
   }
-  if (brand) {
-    where.push('LOWER(b.brand) = LOWER(?)')
-    params.push(brand)
+
+  const brandTerms = String(brand || '').trim().split(/\s+/).filter(Boolean)
+  for (const term of brandTerms) {
+    where.push('b.brand LIKE ?')
+    params.push(`%${escapeLike(term)}%`)
+  }
+
+  const varianTerms = String(varian || '').trim().split(/\s+/).filter(Boolean)
+  for (const term of varianTerms) {
+    where.push('b.varian LIKE ?')
+    params.push(`%${escapeLike(term)}%`)
   }
 
   const having = []
   const havingParams = []
-  if (status === 'habis') having.push('total = 0')
-  if (status === 'menipis') { having.push('total > 0 AND total <= ?'); havingParams.push(batas) }
-  if (status === 'tersedia') { having.push('total > ?'); havingParams.push(batas) }
+  const statusCol =
+    lokasi === 'gudang'
+      ? 'stok_gudang'
+      : lokasi === 'display'
+        ? 'stok_display'
+        : 'total'
+
+  if (status === 'habis') having.push(`${statusCol} = 0`)
+  if (status === 'menipis') {
+    having.push(`${statusCol} > 0 AND ${statusCol} <= ?`)
+    havingParams.push(batas)
+  }
+  if (status === 'tersedia') {
+    having.push(`${statusCol} > ?`)
+    havingParams.push(batas)
+  }
+
+  if (mode === 'kedaluwarsa') {
+    having.push('kedaluwarsa_terdekat IS NOT NULL')
+  }
+  if (hasStock) {
+    having.push('total > 0')
+  }
+  if (hasGudang) {
+    having.push('stok_gudang > 0')
+  }
+  if (hasDisplay) {
+    having.push('stok_display > 0')
+  }
 
   const base = `
     SELECT b.id_barang, b.sku, b.nama_barang, b.varian, b.brand,
@@ -80,10 +129,16 @@ async function daftar({ search, brand, status, batas, limit, offset, likeSearch 
     ${having.length ? 'HAVING ' + having.join(' AND ') : ''}
   `
   const allParams = [...params, ...havingParams]
+  const orderSql =
+    mode === 'kedaluwarsa'
+      ? 'ORDER BY kedaluwarsa_terdekat ASC, b.nama_barang ASC'
+      : 'ORDER BY b.nama_barang ASC'
 
   const [[{ total }]] = await pool.query(`SELECT COUNT(*) AS total FROM (${base}) x`, allParams)
-  const [rows] = await pool.query(`${base} ORDER BY b.nama_barang ASC LIMIT ? OFFSET ?`, [
-    ...allParams, limit, offset,
+  const [rows] = await pool.query(`${base} ${orderSql} LIMIT ? OFFSET ?`, [
+    ...allParams,
+    limit,
+    offset,
   ])
 
   const kloterMap = await ambilKloterUntukBarang(rows.map((r) => r.id_barang))

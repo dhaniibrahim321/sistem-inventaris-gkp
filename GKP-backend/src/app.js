@@ -31,7 +31,8 @@ const corsOptions = {
 const largeJsonParser = express.json({ limit: '15mb' })
 const defaultJsonParser = express.json({ limit: '1mb' })
 
-app.set('trust proxy', 1)
+const trustProxyHops = Number(process.env.TRUST_PROXY ?? 1)
+app.set('trust proxy', Number.isInteger(trustProxyHops) && trustProxyHops >= 0 ? trustProxyHops : 1)
 app.use(helmet())
 app.use(cors(corsOptions))
 app.use('/api', apiLimiter)
@@ -42,6 +43,7 @@ app.use(
     '/api/penjualan/import',
     '/api/pergerakan/import',
     '/api/transfer/import',
+    '/api/retur/import',
   ],
   largeJsonParser
 )

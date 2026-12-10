@@ -1,4 +1,5 @@
 import * as XLSX from 'xlsx'
+import { downloadStyledTemplateExcel } from './styledExcel'
 
 const HEADER_ALIASES = {
   sku: [
@@ -211,20 +212,33 @@ const MONTH_MAP = {
   december: 12,
 }
 
-export function unduhTemplateImportExcel() {
-  const headers = ['SKU', 'Nama Produk', 'Varian', 'Brand', 'Stok', 'Tanggal Kedaluwarsa']
-  const worksheet = XLSX.utils.aoa_to_sheet([headers])
-  worksheet['!cols'] = [
-    { wch: 20 },
-    { wch: 36 },
-    { wch: 20 },
-    { wch: 18 },
-    { wch: 10 },
-    { wch: 20 },
-  ]
-  const workbook = XLSX.utils.book_new()
-  XLSX.utils.book_append_sheet(workbook, worksheet, 'Import Barang Masuk')
-  XLSX.writeFile(workbook, 'Template_Import_Barang_Masuk_SIGKP.xlsx')
+export async function unduhTemplateImportExcel() {
+  await downloadStyledTemplateExcel({
+    fileName: 'Template_Import_Barang_Masuk_SIGKP.xlsx',
+    sheetName: 'Import Barang Masuk',
+    headers: ['SKU', 'Nama Produk', 'Varian', 'Brand', 'Stok', 'Tanggal Kedaluwarsa'],
+    colWidths: [22, 36, 20, 18, 12, 22],
+    textCols: [0, 5],
+    numberCols: [4],
+    guideTitle: 'PANDUAN PENGISIAN — TEMPLATE IMPORT BARANG MASUK SIGKP',
+    guideColumns: [
+      { name: 'SKU', required: true, desc: 'Kode unik / barcode produk (format teks agar 13 digit tidak berubah).', example: '8992821100309' },
+      { name: 'Nama Produk', required: true, desc: 'Nama lengkap produk kosmetik.', example: 'Acnes Creamy Wash' },
+      { name: 'Varian', required: false, desc: 'Ukuran, shade, atau varian produk (boleh kosong).', example: '100 gr' },
+      { name: 'Brand', required: false, desc: 'Nama merek / brand produk.', example: 'Acnes' },
+      { name: 'Stok', required: true, desc: 'Jumlah barang masuk ke gudang (bilangan bulat, boleh 0 untuk registrasi SKU).', example: '24' },
+      { name: 'Tanggal Kedaluwarsa', required: false, desc: 'Format Bulan & Tahun (misal: Jan 2027, 01/2027, atau 2027-01). Boleh kosong.', example: 'Jan 2027' },
+    ],
+    guideNotes: [
+      'Isi data langsung mulai baris ke-2 pada sheet "Import Barang Masuk" (baris contoh ada di bawah ini hanya sebagai referensi).',
+      'Jika SKU belum terdaftar di sistem, produk otomatis dibuatkan sebagai data barang baru.',
+      'Jika kolom Tanggal Kedaluwarsa dikosongkan, kloter tetap masuk dengan status "ED belum diisi" dan bisa dilengkapi nanti di menu Stok Barang.',
+    ],
+    exampleRows: [
+      ['8992821100309', 'Acnes Creamy Wash', '100 gr', 'Acnes', 24, 'Jun 2027'],
+      ['8998866108492', 'Azzura Loose Powder Fresh Look', '01 Light beige', 'Azzura', 12, 'Des 2027'],
+    ],
+  })
 }
 
 function sha256Fallback(buffer) {

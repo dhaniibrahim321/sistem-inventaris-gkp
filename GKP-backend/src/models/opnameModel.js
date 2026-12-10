@@ -65,6 +65,7 @@ async function simpan({ tanggal, items, idUser }) {
       )
     }
 
+    const waktuSimpan = new Date()
     const idOpname = []
     for (const item of items) {
       const kRow = peta.get(item.id_kloter)
@@ -83,8 +84,8 @@ async function simpan({ tanggal, items, idUser }) {
       const catatanItem = item.catatan || item.keterangan || null
       const [res] = await conn.query(
         `INSERT INTO stok_opname
-           (id_kloter, sku, nama_barang, varian, brand, tanggal_opname, stok_sistem_display, stok_fisik_display, selisih, status, catatan, id_user)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           (id_kloter, sku, nama_barang, varian, brand, tanggal_opname, stok_sistem_display, stok_fisik_display, selisih, status, catatan, id_user, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           item.id_kloter,
           kRow.sku,
@@ -98,6 +99,7 @@ async function simpan({ tanggal, items, idUser }) {
           tentukanStatus(selisih),
           catatanItem,
           idUser,
+          waktuSimpan,
         ]
       )
       idOpname.push(res.insertId)

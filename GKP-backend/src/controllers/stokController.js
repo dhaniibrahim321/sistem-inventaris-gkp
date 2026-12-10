@@ -10,19 +10,30 @@ function batasMenipis(q) {
 }
 
 const daftar = asyncHandler(async (req, res) => {
-  const pg = parsePagination(req.query, { defaultLimit: 20, maxLimit: 30000 })
+  const pg = parsePagination(req.query, { defaultLimit: 500, maxLimit: 500 })
   const search = String(req.query.search ?? '').trim()
   const brand = String(req.query.brand ?? '').trim()
+  const varian = String(req.query.varian ?? '').trim()
   const status = req.query.status ? String(req.query.status).toLowerCase() : ''
+  const lokasi = req.query.lokasi ? String(req.query.lokasi).toLowerCase() : ''
+  const mode = req.query.mode ? String(req.query.mode).toLowerCase() : ''
   if (status && !STATUS_VALID.includes(status)) {
     throw new AppError(`status harus salah satu dari: ${STATUS_VALID.join(', ')}.`, 400)
   }
 
   const { data, total } = await model.daftar({
-    search, brand, status,
+    search,
+    brand,
+    varian,
+    status,
+    lokasi,
+    mode,
+    hasStock: req.query.has_stock === '1' || req.query.has_stock === 'true',
+    hasGudang: req.query.has_gudang === '1' || req.query.has_gudang === 'true',
+    hasDisplay: req.query.has_display === '1' || req.query.has_display === 'true',
     batas: batasMenipis(req.query),
-    likeSearch: likeTerm(search),
-    limit: pg.limit, offset: pg.offset,
+    limit: pg.limit,
+    offset: pg.offset,
   })
   res.json({ success: true, data, meta: paginationMeta(pg, total) })
 })

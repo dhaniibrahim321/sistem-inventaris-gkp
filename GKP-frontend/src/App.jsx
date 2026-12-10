@@ -11,6 +11,7 @@ import BarangPage from './pages/BarangPage';
 import BarangMasukPage from './pages/BarangMasukPage';
 import PergerakanPage from './pages/PergerakanPage';
 import TransferCabangPage from './pages/TransferCabangPage';
+import ReturBarangPage from './pages/ReturBarangPage';
 import StokPage from './pages/StokPage';
 import StockOpnamePage from './pages/StockOpnamePage';
 import RiwayatPage from './pages/RiwayatPage';
@@ -142,6 +143,16 @@ async function refreshData() {
                 path="/pergerakan/transfer-cabang"
                 element={
                   <TransferCabangPage
+                    barang={barang}
+                    setRiwayat={setRiwayat}
+                  />
+                }
+              />
+
+              <Route
+                path="/pergerakan/retur-rusak"
+                element={
+                  <ReturBarangPage
                     barang={barang}
                     setRiwayat={setRiwayat}
                   />

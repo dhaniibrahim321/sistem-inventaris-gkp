@@ -6,6 +6,7 @@ import {
   PackagePlus,
   ArrowLeftRight,
   Truck,
+  RotateCcw,
   BarChart3,
   Warehouse,
   Store,
@@ -37,6 +38,7 @@ const menuItems = [
     children: [
       { label: 'Gudang ke Display', path: '/pergerakan', icon: ArrowLeftRight, end: true },
       { label: 'Transfer Cabang', path: '/pergerakan/transfer-cabang', icon: Truck, adminOnly: true },
+      { label: 'Retur & Barang Rusak', path: '/pergerakan/retur-rusak', icon: RotateCcw, adminOnly: true },
     ],
   },
   {

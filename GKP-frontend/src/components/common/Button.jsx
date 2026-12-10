@@ -6,7 +6,9 @@ const variants = {
   danger:
     'bg-red-600 text-white hover:bg-red-700 focus:ring-red-500',
   outline:
-    'border border-rose-600 text-rose-600 hover:bg-rose-50 focus:ring-rose-500',
+    'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 focus:ring-[#8A7CD9]',
+  outlineBrand:
+    'border border-[#8A7CD9] bg-white text-[#5B528D] hover:bg-[#EDEAFF]/70 focus:ring-[#8A7CD9]',
 }
 
 const sizes = {

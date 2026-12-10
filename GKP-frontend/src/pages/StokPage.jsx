@@ -94,12 +94,14 @@ export default function StokBarangPage({
   )
 
   const [dbBarang, setDbBarang] = useState(null)
+  const [totalDb, setTotalDb] = useState(0)
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
   const [modalImportPenjualan, setModalImportPenjualan] = useState(false)
   const [exportMenuOpen, setExportMenuOpen] = useState(false)
   const [exporting, setExporting] = useState(false)
   const exportMenuRef = useRef(null)
+  const filterParamsRef = useRef({})
 
   useEffect(() => {
     if (!exportMenuOpen) return undefined
@@ -119,19 +121,40 @@ export default function StokBarangPage({
     }
   }, [exportMenuOpen])
 
-  const muatDataStok = useCallback(async ({ withLoading = true } = {}) => {
+  const muatDataStok = useCallback(async ({ withLoading = true, paramsOverride = null } = {}) => {
     try {
       if (withLoading) setLoading(true)
-      const res = await stokService.getDaftarStok({ limit: 30000 })
+      const queryParams = paramsOverride ?? filterParamsRef.current ?? {}
+      const res = await stokService.getDaftarStok({
+        ...queryParams,
+        limit: stokService.STOK_RENDER_LIMIT,
+      })
       if (res && Array.isArray(res.data)) {
-        setDbBarang(mapDaftarStokResponse(res.data))
+        let mapped = mapDaftarStokResponse(res.data)
+        const fokusId = location.state?.barangId
+        if (
+          fokusId &&
+          !mapped.some((item) => String(item.id) === String(fokusId))
+        ) {
+          try {
+            const detail = await stokService.getDetailStokBarang(fokusId)
+            if (detail) {
+              const [mappedDetail] = mapDaftarStokResponse([detail])
+              if (mappedDetail) mapped = [mappedDetail, ...mapped]
+            }
+          } catch {
+            mapped = [...mapped]
+          }
+        }
+        setDbBarang(mapped)
+        setTotalDb(Number(res.meta?.total ?? mapped.length))
       }
     } catch (err) {
       console.warn('Gagal memuat daftar stok dari backend:', err.message)
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [location.state?.barangId])
 
   const syncRiwayat = useCallback(async () => {
     if (typeof setRiwayat !== 'function') return
@@ -149,10 +172,6 @@ export default function StokBarangPage({
     await muatDataStok()
     await syncRiwayat()
   }, [muatDataStok, syncRiwayat])
-
-  useEffect(() => {
-    muatDataStok({ withLoading: false })
-  }, [muatDataStok])
 
   const barangAktif = useMemo(() => dbBarang ?? barang, [dbBarang, barang])
 
@@ -203,13 +222,56 @@ export default function StokBarangPage({
   const setSearch = (value) =>
     setSearchState({ key: location.key, value })
 
-  // State filter per sub-tampilan
   const [brandFilter, setBrandFilter] = useState('')
   const [varianFilter, setVarianFilter] = useState('')
   const [bulanKedaluwarsa, setBulanKedaluwarsa] = useState('')
   const [statusGudangFilter, setStatusGudangFilter] = useState('semua')
   const [statusDisplayFilter, setStatusDisplayFilter] = useState('semua')
   const [presetEd, setPresetEd] = useState('semua')
+
+  const statusServer =
+    mode === STOK_MODES.GUDANG
+      ? statusGudangFilter !== 'semua'
+        ? statusGudangFilter.toLowerCase()
+        : ''
+      : mode === STOK_MODES.DISPLAY
+        ? statusDisplayFilter !== 'semua'
+          ? statusDisplayFilter.toLowerCase()
+          : ''
+        : ''
+  const lokasiServer =
+    mode === STOK_MODES.GUDANG
+      ? 'gudang'
+      : mode === STOK_MODES.DISPLAY
+        ? 'display'
+        : ''
+  const batasServer =
+    mode === STOK_MODES.GUDANG ? batasGudang : batasDisplay
+  const modeServer = mode === STOK_MODES.KEDALUWARSA ? 'kedaluwarsa' : ''
+
+  useEffect(() => {
+    const nextParams = {
+      ...(search.trim() ? { search: search.trim() } : {}),
+      ...(brandFilter.trim() ? { brand: brandFilter.trim() } : {}),
+      ...(varianFilter.trim() ? { varian: varianFilter.trim() } : {}),
+      ...(statusServer ? { status: statusServer, lokasi: lokasiServer, batas: batasServer } : {}),
+      ...(modeServer ? { mode: modeServer } : {}),
+    }
+    filterParamsRef.current = nextParams
+    const timer = setTimeout(() => {
+      muatDataStok({ withLoading: false, paramsOverride: nextParams })
+    }, 250)
+    return () => clearTimeout(timer)
+  }, [
+    search,
+    brandFilter,
+    varianFilter,
+    statusServer,
+    lokasiServer,
+    batasServer,
+    modeServer,
+    muatDataStok,
+  ])
 
   const [modal, setModal] = useState(null)
   const [stokGudang, setStokGudang] = useState('')
@@ -221,8 +283,6 @@ export default function StokBarangPage({
   const [error, setError] = useState('')
   const [selectedTarikIds, setSelectedTarikIds] = useState([])
   const [tarikModal, setTarikModal] = useState(null)
-  const [alasanTarik, setAlasanTarik] = useState('Retur ke Supplier')
-  const [alasanTarikPerItem, setAlasanTarikPerItem] = useState({})
   const [catatanTarik, setCatatanTarik] = useState('')
   const [errorTarik, setErrorTarik] = useState('')
   const [pesanSukses, setPesanSukses] = useState('')
@@ -741,8 +801,6 @@ export default function StokBarangPage({
   function bukaModalTarik(rows) {
     if (!Array.isArray(rows) || rows.length === 0) return
     setTarikModal({ rows })
-    setAlasanTarik('Retur ke Supplier')
-    setAlasanTarikPerItem({})
     setCatatanTarik('')
     setErrorTarik('')
   }
@@ -757,27 +815,22 @@ export default function StokBarangPage({
     const rows = tarikModal?.rows || []
     if (rows.length === 0 || submitting) return
 
-    const alasanTrim = alasanTarik.trim()
-    if (!alasanTrim) {
-      setErrorTarik('Pilih tujuan penarikan terlebih dahulu.')
-      return
-    }
-
     if (rows.length > 5000) {
       setErrorTarik('Maksimal 5000 kloter per sekali penarikan.')
       return
     }
 
+    const alasanTetap = 'Kedaluwarsa'
     setSubmitting(true)
     setErrorTarik('')
     try {
       const items = rows.map((r) => ({
         id_kloter: Number(r.kloterId),
-        alasan: (alasanTarikPerItem[String(r.kloterId)] || alasanTrim).trim(),
+        alasan: alasanTetap,
       }))
       const res = await stokService.tarikKloter({
         items,
-        alasan: alasanTrim,
+        alasan: alasanTetap,
         catatan: catatanTarik.trim() || undefined,
       })
       await muatDataStok()
@@ -801,7 +854,7 @@ export default function StokBarangPage({
       setTarikModal(null)
       setPesanSukses(
         res?.message ||
-          `${rows.length} kloter berhasil ditarik (${alasanTrim}).`
+          `${rows.length} kloter berhasil ditarik (${alasanTetap}).`
       )
     } catch (apiErr) {
       setErrorTarik(
@@ -1146,7 +1199,7 @@ export default function StokBarangPage({
             <button
               type="button"
               onClick={() => bukaModalTarik([row])}
-              title="Tarik stok kloter ini (retur / pemusnahan)"
+              title="Tarik stok kloter kedaluwarsa"
               aria-label={`Tarik ${row.nama} ${row.namaKloter}`}
               className={`${TOMBOL_AKSI_CLASS} border-amber-200 text-amber-700 hover:bg-amber-50`}
             >
@@ -1260,21 +1313,28 @@ export default function StokBarangPage({
     () =>
       mode === STOK_MODES.KEDALUWARSA
         ? hitungTotalKloterAktif(barangAktif)
-        : barangAktif.length,
-    [mode, barangAktif]
+        : Math.max(totalDb, barangAktif.length),
+    [mode, barangAktif, totalDb]
   )
 
   function handleExportStok(scope) {
     if (exporting) return
     setExportMenuOpen(false)
     setExporting(true)
-    setTimeout(() => {
+    setTimeout(async () => {
       try {
-        const result = eksporStokExcel({
+        let allBarangForExport = barangAktif
+        if (scope === 'semua' && totalDb > stokService.STOK_RENDER_LIMIT) {
+          const chunkedRaw = await stokService.getSemuaDaftarStokChunked(
+            mode === STOK_MODES.KEDALUWARSA ? { mode: 'kedaluwarsa' } : {}
+          )
+          allBarangForExport = mapDaftarStokResponse(chunkedRaw)
+        }
+        const result = await eksporStokExcel({
           mode,
           scope,
           filteredRows: tableData,
-          allBarang: barangAktif,
+          allBarang: allBarangForExport,
           batasGudang,
           batasDisplay,
         })
@@ -1343,7 +1403,7 @@ export default function StokBarangPage({
             <div ref={exportMenuRef} className="relative">
               <Button
                 type="button"
-                variant="outline"
+                variant="outlineBrand"
                 disabled={exporting}
                 aria-expanded={exportMenuOpen}
                 aria-haspopup="menu"
@@ -1419,7 +1479,13 @@ export default function StokBarangPage({
         </div>
       </header>
 
-      {barangAktif.length === 0 && !loading ? (
+      {barangAktif.length === 0 &&
+      !loading &&
+      !search.trim() &&
+      !brandFilter.trim() &&
+      !varianFilter.trim() &&
+      !statusServer &&
+      mode !== STOK_MODES.KEDALUWARSA ? (
         <section className="bg-white rounded-xl border border-slate-200 shadow-sm p-10 text-center text-sm text-slate-400">
           Belum ada data barang. Tambahkan barang lewat halaman Kelola Data
           Barang terlebih dahulu.
@@ -1454,6 +1520,13 @@ export default function StokBarangPage({
             onPresetEdChange={setPresetEd}
             presetCounts={presetCounts}
           />
+
+          {totalDb > stokService.STOK_RENDER_LIMIT && (
+            <p className="text-xs text-slate-500">
+              Menampilkan maksimal {stokService.STOK_RENDER_LIMIT.toLocaleString('id-ID')} dari{' '}
+              {totalDb.toLocaleString('id-ID')} barang demi performa server. Gunakan pencarian atau filter untuk menemukan barang lainnya.
+            </p>
+          )}
 
           {pesanSukses && (
             <div className="flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
@@ -1549,12 +1622,6 @@ export default function StokBarangPage({
             simpanHapus={simpanHapus}
             tarikModal={tarikModal}
             tutupTarikModal={tutupTarikModal}
-            alasanTarik={alasanTarik}
-            setAlasanTarik={setAlasanTarik}
-            alasanTarikPerItem={alasanTarikPerItem}
-            onChangeAlasanTarikItem={(id, val) =>
-              setAlasanTarikPerItem((prev) => ({ ...prev, [id]: val }))
-            }
             catatanTarik={catatanTarik}
             setCatatanTarik={setCatatanTarik}
             errorTarik={errorTarik}

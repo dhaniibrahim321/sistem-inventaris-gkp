@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Navigate, useNavigate } from 'react-router-dom'
 import {
   AlertCircle,
   ArrowLeft,
@@ -11,7 +11,11 @@ import {
 
 import logoGKP from '../assets/logo_GKP.png'
 import loginBg from '../assets/login_image.png'
-import apiClient from '../services/apiClient'
+import apiClient, {
+  clearAuthSession,
+  getLastActivePath,
+  isStoredTokenActive,
+} from '../services/apiClient'
 import { ajukanResetPasswordStaf, registerStaf } from '../services/userService'
 
 const USERNAME_RE = /^[a-zA-Z0-9._]{3,30}$/
@@ -96,6 +100,14 @@ export default function LoginPage({ onLoginSuccess }) {
   const [success, setSuccess] = useState('')
   const [loading, setLoading] = useState(false)
   const navigate = useNavigate()
+
+  if (isStoredTokenActive()) {
+    return <Navigate to={getLastActivePath()} replace />
+  }
+
+  if (localStorage.getItem('token') || localStorage.getItem('sigkp_token')) {
+    clearAuthSession()
+  }
 
   function switchMode(nextMode) {
     setMode(nextMode)

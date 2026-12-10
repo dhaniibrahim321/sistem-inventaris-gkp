@@ -30,7 +30,7 @@ import { formatBulanTahun, formatTanggal, todayISOString } from '../utils/dateHe
 
 const PAGE_SIZE = 50
 const MAX_IMPORT_ROWS = 25000
-const SUMBER_MASUK_OPTIONS = ['PO Supplier', 'Retur dari Cabang', 'Lainnya']
+const SUMBER_MASUK_OPTIONS = ['PO Supplier', 'Retur dari Customer', 'Retur dari Cabang', 'Lainnya']
 const CABANG_OPTIONS = ['GKP Grendeng', 'GKP Kembaran', 'GKP Purbalingga', 'GKP Kroya']
 
 function formatUkuranFile(bytes) {

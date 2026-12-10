@@ -1,12 +1,38 @@
 import apiClient from './apiClient'
 
-/**
- * Mengambil daftar stok barang beserta kloter per barang
- * @param {Object} params - { search, brand, status, batas, limit, page }
- */
+export const STOK_RENDER_LIMIT = 500
+
 export async function getDaftarStok(params = {}) {
-  const response = await apiClient.get('/stok', { params })
+  const safeLimit = Math.min(
+    Math.max(1, Number(params.limit || STOK_RENDER_LIMIT)),
+    STOK_RENDER_LIMIT
+  )
+  const response = await apiClient.get('/stok', {
+    params: { ...params, limit: safeLimit },
+  })
   return response.data
+}
+
+export async function getSemuaDaftarStokChunked(params = {}) {
+  const all = []
+  let page = 1
+  let totalHalaman = 1
+  const maxPages = 100
+
+  while (page <= totalHalaman && page <= maxPages) {
+    const res = await getDaftarStok({
+      ...params,
+      page,
+      limit: STOK_RENDER_LIMIT,
+    })
+    const rows = Array.isArray(res?.data) ? res.data : []
+    all.push(...rows)
+    totalHalaman = Number(res?.meta?.total_halaman || 1)
+    if (rows.length < STOK_RENDER_LIMIT) break
+    page += 1
+  }
+
+  return all
 }
 
 /**

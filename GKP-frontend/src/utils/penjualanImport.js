@@ -1,4 +1,5 @@
 import * as XLSX from 'xlsx'
+import { downloadStyledTemplateExcel } from './styledExcel'
 import {
   ekstrakMatrixSheet,
   hitungHashFile,
@@ -100,20 +101,32 @@ const NON_JUAL_NAME_KEYWORDS = [
   'kartu reseller',
 ]
 
-export function unduhTemplateImportPenjualan() {
-  const headers = ['order no', 'order time', 'brand', 'item name', 'item sku', 'qty']
-  const worksheet = XLSX.utils.aoa_to_sheet([headers])
-  worksheet['!cols'] = [
-    { wch: 24 },
-    { wch: 22 },
-    { wch: 18 },
-    { wch: 36 },
-    { wch: 20 },
-    { wch: 10 },
-  ]
-  const workbook = XLSX.utils.book_new()
-  XLSX.utils.book_append_sheet(workbook, worksheet, 'Rekap Penjualan')
-  XLSX.writeFile(workbook, 'Template_Import_Penjualan_SIGKP.xlsx')
+export async function unduhTemplateImportPenjualan() {
+  await downloadStyledTemplateExcel({
+    fileName: 'Template_Import_Penjualan_SIGKP.xlsx',
+    sheetName: 'Rekap Penjualan',
+    headers: ['order no', 'order time', 'brand', 'item name', 'item sku', 'qty'],
+    colWidths: [24, 22, 18, 36, 22, 12],
+    textCols: [0, 1, 4],
+    numberCols: [5],
+    guideTitle: 'PANDUAN PENGISIAN — TEMPLATE IMPORT PENJUALAN (OLSERA)',
+    guideColumns: [
+      { name: 'order no', required: true, desc: 'Nomor nota / transaksi penjualan (dipakai mencegah duplikasi import).', example: 'ORD-20261209-001' },
+      { name: 'order time', required: true, desc: 'Tanggal & waktu transaksi penjualan.', example: '2026-12-09 14:30' },
+      { name: 'brand', required: false, desc: 'Nama brand produk.', example: 'Wardah' },
+      { name: 'item name', required: false, desc: 'Nama produk yang terjual.', example: 'Wardah Lightening Face Wash 50ml' },
+      { name: 'item sku', required: true, desc: 'Kode SKU / barcode produk sesuai sistem SIGKP.', example: '8993137691234' },
+      { name: 'qty', required: true, desc: 'Jumlah pcs terjual (mengurangi Stok Display secara FIFO).', example: '2' },
+    ],
+    guideNotes: [
+      'Anda dapat langsung meng-upload file rekap penjualan asli dari Olsera tanpa harus memindahkan ke template ini.',
+      'Pemotongan stok otomatis dilakukan pada Stok Display mengikuti urutan kloter kedaluwarsa terdekat (FIFO).',
+    ],
+    exampleRows: [
+      ['ORD-20261209-001', '2026-12-09 10:15', 'Acnes', 'Acnes Creamy Wash 100 gr', '8992821100309', 2],
+      ['ORD-20261209-002', '2026-12-09 11:05', 'Azzura', 'Azzura Loose Powder 01 Light beige', '8998866108492', 1],
+    ],
+  })
 }
 
 function cocokFieldPenjualan(headerNorm, field) {

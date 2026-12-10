@@ -11,31 +11,16 @@ import {
 import { Badge, Button } from './common'
 import { getRiwayatImportDetail } from '../services/api'
 import { formatBulanTahun, formatTanggal } from '../utils/dateHelpers'
+import { downloadStyledReportExcel } from '../utils/styledExcel'
 
 const PAGE_SIZE = 50
-
-function escapeHtml(value) {
-  const str = String(value ?? '')
-  const trimmed = str.trim()
-  const safe =
-    typeof value !== 'number' &&
-    trimmed !== '-' &&
-    /^[=+\-@\t\r]/.test(str) &&
-    !/^[+-]?\d+(\.\d+)?$/.test(trimmed)
-      ? `'${str}`
-      : str
-  return safe
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-}
 
 const JENIS_META = {
   barang_masuk: { label: 'Import Barang Masuk', variant: 'success' },
   penjualan: { label: 'Import Penjualan', variant: 'danger' },
   pergerakan: { label: 'Import Pergerakan', variant: 'default' },
   transfer_cabang: { label: 'Import Transfer Cabang', variant: 'info' },
+  retur_rusak: { label: 'Retur & Barang Rusak', variant: 'warning' },
 }
 
 export default function RiwayatImportDetailModal({ importId, onClose }) {
@@ -87,7 +72,7 @@ export default function RiwayatImportDetailModal({ importId, onClose }) {
   const items = detail?.items || []
   const meta = detail?.meta || { page: 1, limit: PAGE_SIZE, total_items: 0, total_pages: 1 }
   const isPenjualan = info?.jenis === 'penjualan'
-  const isTransfer = info?.jenis === 'transfer_cabang'
+  const isTransfer = info?.jenis === 'transfer_cabang' || info?.jenis === 'retur_rusak'
   const isPengurangan = isPenjualan || isTransfer
   const badgeMeta = JENIS_META[info?.jenis] || { label: 'Import Excel', variant: 'default' }
   const startRow = meta.total_items === 0 ? 0 : (meta.page - 1) * meta.limit + 1
@@ -97,13 +82,23 @@ export default function RiwayatImportDetailModal({ importId, onClose }) {
     if (!importId || exporting) return
     setExporting(true)
     try {
-      const full = await getRiwayatImportDetail(importId, {
-        page: 1,
-        limit: 5000,
-        search: searchQuery,
-      })
-      const rows = full?.items || []
-      const headerInfo = full?.import_info || info
+      const rows = []
+      let headerInfo = info
+      let curPage = 1
+      let totalPages = 1
+      while (curPage <= totalPages && curPage <= 50) {
+        const chunk = await getRiwayatImportDetail(importId, {
+          page: curPage,
+          limit: 500,
+          search: searchQuery,
+        })
+        if (chunk?.import_info) headerInfo = chunk.import_info
+        const chunkItems = Array.isArray(chunk?.items) ? chunk.items : []
+        rows.push(...chunkItems)
+        totalPages = Number(chunk?.meta?.total_pages || 1)
+        if (chunkItems.length < 500) break
+        curPage += 1
+      }
       if (rows.length === 0) {
         alert('Tidak ada item rincian untuk diunduh.')
         return
@@ -155,48 +150,32 @@ export default function RiwayatImportDetailModal({ importId, onClose }) {
               ]
       )
 
-      const tableHtml = `
-        <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
-        <head>
-          <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
-          <style>
-            th { background-color: #8A7CD9; color: #ffffff; padding: 8px; font-weight: bold; border: 1px solid #cccccc; text-align: left; }
-            td { padding: 6px; border: 1px solid #cccccc; }
-          </style>
-        </head>
-        <body>
-          <h2>RINCIAN ${escapeHtml(badgeMeta.label.toUpperCase())}</h2>
-          <p>File: <b>${escapeHtml(headerInfo?.nama_file || '-')}</b> | Tanggal: <b>${escapeHtml(formatTanggal(headerInfo?.tanggal))} ${escapeHtml(headerInfo?.waktu || '')}</b> | Oleh: <b>${escapeHtml(headerInfo?.oleh || '-')}</b></p>
-          <table border="1">
-            <thead>
-              <tr>${headers.map((h) => `<th>${escapeHtml(h)}</th>`).join('')}</tr>
-            </thead>
-            <tbody>
-              ${dataRows
-                .map(
-                  (r) =>
-                    `<tr>${r.map((val) => `<td>${escapeHtml(val)}</td>`).join('')}</tr>`
-                )
-                .join('')}
-            </tbody>
-          </table>
-        </body>
-        </html>
-      `
-
       const slug = String(headerInfo?.nama_file || `batch_${importId}`)
         .replace(/\.[^.]+$/, '')
         .replace(/[^a-zA-Z0-9_-]+/g, '_')
         .slice(0, 50)
-      const blob = new Blob([tableHtml], { type: 'application/vnd.ms-excel;charset=utf-8' })
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `Rincian_${slug}.xls`
-      document.body.appendChild(a)
-      a.click()
-      document.body.removeChild(a)
-      URL.revokeObjectURL(url)
+
+      await downloadStyledReportExcel({
+        fileName: `Rincian_${slug}.xlsx`,
+        sheetName: 'Rincian Batch',
+        title: `RINCIAN ${badgeMeta.label.toUpperCase()}`,
+        subtitle: `File: ${headerInfo?.nama_file || '-'} • Tanggal: ${formatTanggal(headerInfo?.tanggal)} ${headerInfo?.waktu || ''} • Oleh: ${headerInfo?.oleh || '-'}`,
+        headers,
+        rows: dataRows,
+        colWidths: isPenjualan
+          ? [6, 22, 18, 32, 18, 18, 12, 10, 14]
+          : isTransfer
+            ? [6, 18, 32, 18, 18, 12, 10, 13, 13, 30]
+            : [6, 18, 32, 18, 18, 12, 10, 14, 14, 30],
+        alignments: isPenjualan
+          ? ['center', 'left', 'left', 'left', 'left', 'left', 'center', 'right', 'center']
+          : isTransfer
+            ? ['center', 'left', 'left', 'left', 'left', 'center', 'right', 'right', 'right', 'left']
+            : ['center', 'left', 'left', 'left', 'left', 'center', 'right', 'center', 'center', 'left'],
+        numberCols: isPenjualan ? [0, 7] : isTransfer ? [0, 6, 7, 8] : [0, 6],
+        textCols: isPenjualan ? [1, 2] : [1],
+        boldCols: isPenjualan ? [7] : [6],
+      })
     } catch (err) {
       alert(err.message || 'Gagal mengekspor rincian batch.')
     } finally {
@@ -234,7 +213,8 @@ export default function RiwayatImportDetailModal({ importId, onClose }) {
               </div>
               {info && (
                 <p className="mt-0.5 text-xs text-slate-500 tabular-nums">
-                  {formatTanggal(info.tanggal)} {info.waktu} • Oleh <strong>{info.oleh}</strong> •{' '}
+                  {formatTanggal(info.tanggal)} {info.waktu} • Oleh{' '}
+                  <strong className="font-bold text-slate-900">{info.oleh}</strong> •{' '}
                   {info.jumlah_baris.toLocaleString('id-ID')} baris •{' '}
                   {info.jumlah_kloter.toLocaleString('id-ID')} kloter • Total{' '}
                   <strong>
@@ -288,10 +268,9 @@ export default function RiwayatImportDetailModal({ importId, onClose }) {
           <Button
             type="button"
             size="sm"
-            variant="outline"
+            variant="outlineBrand"
             onClick={handleExportRincian}
             disabled={exporting || meta.total_items === 0}
-            className="border-[#8A7CD9] text-[#5B528D] hover:bg-[#8A7CD9]/10"
           >
             <Download size={14} className="mr-1.5" />
             {exporting ? 'Mengunduh...' : 'Export Excel Rincian'}

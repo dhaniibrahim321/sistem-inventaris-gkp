@@ -1,4 +1,3 @@
-import * as XLSX from 'xlsx'
 import {
   STOK_MODES,
   hitungStatus,
@@ -7,12 +6,29 @@ import {
 } from '../components/stok/stokViewUtils'
 import { formatBulanTahun, sisaHari } from './dateHelpers'
 import { SEMUA_KLOTER, getKloterList, getStokView } from './kloterHelpers'
+import { downloadStyledReportExcel } from './styledExcel'
 
 const MODE_LABEL = {
-  [STOK_MODES.RINGKASAN]: { sheet: 'Stok Barang', file: 'Stok_Barang' },
-  [STOK_MODES.GUDANG]: { sheet: 'Stok Gudang', file: 'Stok_Gudang' },
-  [STOK_MODES.DISPLAY]: { sheet: 'Stok Display', file: 'Stok_Display' },
-  [STOK_MODES.KEDALUWARSA]: { sheet: 'Stok Kedaluwarsa', file: 'Stok_Kedaluwarsa' },
+  [STOK_MODES.RINGKASAN]: {
+    sheet: 'Stok Barang',
+    file: 'Stok_Barang',
+    title: 'LAPORAN POSISI STOK BARANG (GUDANG & DISPLAY)',
+  },
+  [STOK_MODES.GUDANG]: {
+    sheet: 'Stok Gudang',
+    file: 'Stok_Gudang',
+    title: 'LAPORAN STOK GUDANG',
+  },
+  [STOK_MODES.DISPLAY]: {
+    sheet: 'Stok Display',
+    file: 'Stok_Display',
+    title: 'LAPORAN STOK DISPLAY',
+  },
+  [STOK_MODES.KEDALUWARSA]: {
+    sheet: 'Stok Kedaluwarsa',
+    file: 'Stok_Kedaluwarsa',
+    title: 'LAPORAN KEDALUWARSA KLOTER AKTIF',
+  },
 }
 
 function tanggalFileHariIni() {
@@ -237,7 +253,7 @@ export function buildStokSheetData({
   return { headers, body, cols }
 }
 
-export function eksporStokExcel({
+export async function eksporStokExcel({
   mode,
   scope,
   filteredRows,
@@ -260,13 +276,24 @@ export function eksporStokExcel({
 
   const meta = MODE_LABEL[mode] || MODE_LABEL[STOK_MODES.RINGKASAN]
   const scopeSlug = scope === 'semua' ? 'Semua' : 'Filter'
+  const scopeLabel = scope === 'semua' ? 'Seluruh Data' : 'Sesuai Filter Aktif'
   const fileName = `${meta.file}_${scopeSlug}_${tanggalFileHariIni()}.xlsx`
+  const isKedaluwarsa = mode === STOK_MODES.KEDALUWARSA
 
-  const worksheet = XLSX.utils.aoa_to_sheet([headers, ...body])
-  worksheet['!cols'] = cols
-  const workbook = XLSX.utils.book_new()
-  XLSX.utils.book_append_sheet(workbook, worksheet, meta.sheet)
-  XLSX.writeFile(workbook, fileName)
-
-  return { count: body.length, fileName }
+  return downloadStyledReportExcel({
+    fileName,
+    sheetName: meta.sheet,
+    title: meta.title,
+    subtitle: `Cakupan: ${scopeLabel} • Total ${body.length.toLocaleString('id-ID')} baris • Diunduh ${new Date().toLocaleString('id-ID')}`,
+    headers,
+    rows: body,
+    colWidths: cols.map((c) => c.wch),
+    alignments: isKedaluwarsa
+      ? ['center', 'left', 'left', 'left', 'left', 'center', 'center', 'center', 'right', 'right', 'right']
+      : ['center', 'left', 'left', 'left', 'left', 'center', 'center', 'right', 'right', 'right', 'center'],
+    numberCols: isKedaluwarsa ? [0, 8, 9, 10] : [0, 7, 8, 9],
+    textCols: [1],
+    boldCols: isKedaluwarsa ? [10] : [9],
+    statusColIndex: isKedaluwarsa ? 7 : 10,
+  })
 }

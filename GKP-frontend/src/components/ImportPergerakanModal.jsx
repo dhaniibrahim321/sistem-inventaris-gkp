@@ -538,10 +538,9 @@ export default function ImportPergerakanModal({ isOpen, onClose, onSuccess }) {
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50 px-6 py-3.5">
           <Button
             type="button"
-            variant="outline"
+            variant="outlineBrand"
             size="sm"
             onClick={unduhTemplatePergerakanExcel}
-            className="border-[#8A7CD9] text-[#5B528D] hover:bg-[#8A7CD9]/10"
           >
             <Download size={14} className="mr-1.5" />
             Download Template

@@ -1,3 +1,5 @@
+import { getStoredUser } from './userService'
+
 function pad(n) {
   return String(n).padStart(2, '0')
 }
@@ -7,11 +9,13 @@ export function buatEntriRiwayat({
   sku,
   nama,
   keterangan,
-  oleh = 'Admin',
+  oleh,
   tanggalTransaksi,
   jumlah,
   kloter,
 }) {
+  const user = getStoredUser()
+  const namaPelaku = oleh || user?.nama || user?.username || 'Pengguna'
   const now = new Date()
   const tanggal = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
   const waktu = `${pad(now.getHours())}:${pad(now.getMinutes())}`
@@ -24,7 +28,7 @@ export function buatEntriRiwayat({
     sku: sku ?? '-',
     nama: nama ?? '-',
     keterangan: keterangan ?? '',
-    oleh,
+    oleh: namaPelaku,
     tanggalTransaksi: tanggalTransaksi || tanggal,
     jumlah: jumlah ?? null,
     kloter: kloter ?? null,

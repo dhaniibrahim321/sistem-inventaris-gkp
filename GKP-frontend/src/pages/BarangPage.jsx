@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import {
   Search,
   Plus,
@@ -15,6 +15,8 @@ import {
 import { Button, Input, Modal } from '../components/common'
 
 import {
+  RENDER_DATA_LIMIT,
+  getBarangPaginated,
   tambahBarang,
   editBarang,
   hapusBarang,
@@ -91,6 +93,8 @@ export default function BarangPage({ barang, refreshData }) {
   const [brandFilter, setBrandFilter] = useState('')
   const [varianFilter, setVarianFilter] = useState('')
   const [page, setPage] = useState(1)
+  const [serverBarang, setServerBarang] = useState(null)
+  const [totalServer, setTotalServer] = useState(0)
 
   const [formModalOpen, setFormModalOpen] = useState(false)
   const [editingId, setEditingId] = useState(null)
@@ -100,10 +104,32 @@ export default function BarangPage({ barang, refreshData }) {
 
   const [deleteTarget, setDeleteTarget] = useState(null)
 
-  // Daftar brand diturunkan langsung dari barang yang sudah ada
-  const brandTersedia = getBrandList(barang)
+  const muatBarang = useCallback(async (qVal, brandVal, varianVal) => {
+    try {
+      const res = await getBarangPaginated({
+        q: qVal,
+        brand: brandVal,
+        varian: varianVal,
+        limit: RENDER_DATA_LIMIT,
+      })
+      setServerBarang(res.data)
+      setTotalServer(Number(res.meta?.total || res.data.length))
+    } catch (err) {
+      console.warn('Gagal memuat daftar barang:', err.message)
+    }
+  }, [])
 
-  const filteredItems = barang.filter((item) => {
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      muatBarang(search, brandFilter, varianFilter)
+    }, 250)
+    return () => clearTimeout(timer)
+  }, [search, brandFilter, varianFilter, muatBarang])
+
+  const daftarBarang = serverBarang ?? barang
+  const brandTersedia = getBrandList(daftarBarang)
+
+  const filteredItems = daftarBarang.filter((item) => {
     const matchSearch = cocokPencarian(item, search)
     const matchBrand = cocokFilterTeks(item.brand, brandFilter)
     const matchVarian = cocokFilterTeks(item.varian, varianFilter)
@@ -227,7 +253,7 @@ export default function BarangPage({ barang, refreshData }) {
       errors.nama = 'Nama barang wajib diisi.'
     }
 
-    const duplicateSku = barang.some(
+    const duplicateSku = daftarBarang.some(
       (item) =>
         String(item.sku ?? '').toLowerCase() ===
         formData.sku.trim().toLowerCase() && item.id !== editingId
@@ -267,7 +293,7 @@ export default function BarangPage({ barang, refreshData }) {
         alert('Barang berhasil ditambahkan!')
       }
 
-      await refreshData()
+      await Promise.all([refreshData(), muatBarang(search, brandFilter, varianFilter)])
       closeFormModal()
     } catch (error) {
       console.error('Gagal menyimpan barang:', error)
@@ -288,7 +314,7 @@ export default function BarangPage({ barang, refreshData }) {
 
     try {
       await hapusBarang(deleteTarget.id)
-      await refreshData()
+      await Promise.all([refreshData(), muatBarang(search, brandFilter, varianFilter)])
 
       alert('Barang berhasil dihapus!')
       setDeleteTarget(null)
@@ -407,8 +433,13 @@ export default function BarangPage({ barang, refreshData }) {
         </div>
       </section>
 
-      {/* DAFTAR BARANG (KARTU) */}
       <section aria-label="Daftar barang">
+        {totalServer > RENDER_DATA_LIMIT && (
+          <p className="mb-3 text-xs text-slate-500">
+            Menampilkan maksimal {RENDER_DATA_LIMIT.toLocaleString('id-ID')} dari{' '}
+            {totalServer.toLocaleString('id-ID')} barang demi performa server. Gunakan pencarian atau filter untuk menemukan barang lainnya.
+          </p>
+        )}
         {filteredItems.length === 0 ? (
           <div className="bg-white rounded-xl border border-dashed border-slate-300 p-10 text-center">
             <Package size={40} className="mx-auto text-slate-300" />

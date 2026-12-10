@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom'
 import { Download, Eye, Search } from 'lucide-react'
 import { Button, Select, Badge, Table } from '../components/common'
 import RiwayatImportDetailModal from '../components/RiwayatImportDetailModal'
+import RiwayatOpnameDetailModal from '../components/RiwayatOpnameDetailModal'
 import { sortRiwayatTerbaru } from '../services/riwayatService'
 import { jenisAktivitasList } from '../services/data/riwayatData'
 import {
@@ -13,6 +14,7 @@ import {
   todayISOString,
 } from '../utils/dateHelpers'
 import { getRiwayat } from '../services/api'
+import { downloadStyledReportExcel } from '../utils/styledExcel'
 
 const jenisBadge = {
   barang: <Badge variant="info">Data Barang</Badge>,
@@ -20,7 +22,7 @@ const jenisBadge = {
   pergerakan: <Badge variant="default">Pergerakan ke Display</Badge>,
   transfer: <Badge variant="info">Transfer Cabang</Badge>,
   penjualan: <Badge variant="danger">Penjualan</Badge>,
-  retur: <Badge variant="warning">Tarik / Retur Kedaluwarsa</Badge>,
+  retur: <Badge variant="warning">Retur, Rusak &amp; Kedaluwarsa</Badge>,
   stok: <Badge variant="purple">Penyesuaian / Pengurangan Stok</Badge>,
   opname: <Badge variant="warning">Stok Opname</Badge>,
 }
@@ -29,41 +31,7 @@ const jenisLabelMap = Object.fromEntries(
   jenisAktivitasList.map((item) => [item.value, item.label])
 )
 
-function escapeHtml(value) {
-  const str = String(value ?? '')
-  const trimmed = str.trim()
-  const safe =
-    typeof value !== 'number' &&
-    trimmed !== '-' &&
-    /^[=+\-@\t\r]/.test(str) &&
-    !/^[+-]?\d+(\.\d+)?$/.test(trimmed)
-      ? `'${str}`
-      : str
-  return safe
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-}
-
 export default function RiwayatPage({ riwayat, setRiwayat }) {
-  useEffect(() => {
-    let cancelled = false
-    if (typeof setRiwayat === 'function') {
-      getRiwayat()
-        .then((data) => {
-          if (!cancelled && Array.isArray(data)) {
-            setRiwayat(data)
-          }
-        })
-        .catch((err) => {
-          console.warn('Gagal menyinkronkan riwayat aktivitas:', err.message)
-        })
-    }
-    return () => {
-      cancelled = true
-    }
-  }, [setRiwayat])
   const { state: lokasiState } = useLocation()
   const asal = lokasiState?.dariDashboard ? lokasiState : null
 
@@ -74,6 +42,34 @@ export default function RiwayatPage({ riwayat, setRiwayat }) {
   const [dariDashboard, setDariDashboard] = useState(Boolean(asal))
   const [skuPersis, setSkuPersis] = useState(asal?.sku ?? '')
   const [detailImportId, setDetailImportId] = useState(null)
+  const [detailOpnameKey, setDetailOpnameKey] = useState(null)
+
+  useEffect(() => {
+    let cancelled = false
+    const timer = setTimeout(() => {
+      if (typeof setRiwayat === 'function') {
+        getRiwayat({
+          limit: 500,
+          jenis: jenisFilter,
+          mulai: tanggalMulai,
+          akhir: tanggalAkhir,
+          search: skuPersis || skuFilter,
+        })
+          .then((data) => {
+            if (!cancelled && Array.isArray(data)) {
+              setRiwayat(data)
+            }
+          })
+          .catch((err) => {
+            console.warn('Gagal menyinkronkan riwayat aktivitas:', err.message)
+          })
+      }
+    }, 250)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+  }, [setRiwayat, jenisFilter, tanggalMulai, tanggalAkhir, skuPersis, skuFilter])
 
   const filteredLog = sortRiwayatTerbaru(riwayat).filter((log) => {
     const tgl = String(
@@ -123,33 +119,64 @@ export default function RiwayatPage({ riwayat, setRiwayat }) {
     setDariDashboard(false)
   }
 
-  function handleExportExcel() {
+  async function handleExportExcel() {
     if (filteredLog.length === 0) {
       alert('Tidak ada data riwayat yang sesuai filter untuk diunduh.')
       return
     }
 
-    const headers = [
-      'No',
-      'Tanggal',
-      'Waktu',
-      'Jenis',
-      'SKU',
-      'Nama Barang',
-      'Keterangan',
-      'Oleh',
-    ]
+    const isOpnameOnly = jenisFilter === 'opname'
+    const headers = isOpnameOnly
+      ? [
+          'No',
+          'Tanggal',
+          'Waktu',
+          'Jenis',
+          'SKU',
+          'Nama Barang',
+          'Stok Sistem',
+          'Stok Fisik',
+          'Selisih',
+          'Keterangan',
+          'Oleh',
+        ]
+      : [
+          'No',
+          'Tanggal',
+          'Waktu',
+          'Jenis',
+          'SKU',
+          'Nama Barang',
+          'Keterangan',
+          'Oleh',
+        ]
 
-    const dataRows = filteredLog.map((log, idx) => [
-      idx + 1,
-      formatTanggal(log.tanggal),
-      log.waktu || '-',
-      jenisLabelMap[log.jenis] || log.jenis || '-',
-      log.sku || '-',
-      log.nama || '-',
-      log.keterangan || '-',
-      log.oleh || '-',
-    ])
+    const dataRows = filteredLog.map((log, idx) =>
+      isOpnameOnly
+        ? [
+            idx + 1,
+            formatTanggal(log.tanggal),
+            log.waktu || '-',
+            jenisLabelMap[log.jenis] || log.jenis || '-',
+            log.sku || '-',
+            log.nama || '-',
+            log.stokSistem ?? '-',
+            log.stokFisik ?? '-',
+            log.selisihOpname ?? log.jumlah ?? '-',
+            log.keterangan || '-',
+            log.oleh || '-',
+          ]
+        : [
+            idx + 1,
+            formatTanggal(log.tanggal),
+            log.waktu || '-',
+            jenisLabelMap[log.jenis] || log.jenis || '-',
+            log.sku || '-',
+            log.nama || '-',
+            log.keterangan || '-',
+            log.oleh || '-',
+          ]
+    )
 
     const rentangInfo =
       tanggalMulai && tanggalAkhir
@@ -164,62 +191,24 @@ export default function RiwayatPage({ riwayat, setRiwayat }) {
       : 'Semua Jenis'
     const pencarianInfo = skuFilter.trim() ? `"${skuFilter.trim()}"` : '-'
 
-    const tableHtml = `
-      <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
-      <head>
-        <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
-        <!--[if gte mso 9]>
-        <xml>
-          <x:ExcelWorkbook>
-            <x:ExcelWorksheets>
-              <x:ExcelWorksheet>
-                <x:Name>Riwayat Aktivitas</x:Name>
-                <x:WorksheetOptions><x:DisplayGridlines/></x:WorksheetOptions>
-              </x:ExcelWorksheet>
-            </x:ExcelWorksheets>
-          </x:ExcelWorkbook>
-        </xml>
-        <![endif]-->
-        <style>
-          th { background-color: #8A7CD9; color: #ffffff; padding: 8px; font-weight: bold; border: 1px solid #cccccc; text-align: left; }
-          td { padding: 6px; border: 1px solid #cccccc; }
-        </style>
-      </head>
-      <body>
-        <h2>LAPORAN RIWAYAT AKTIVITAS INVENTARIS</h2>
-        <p>Periode: <b>${escapeHtml(rentangInfo)}</b> | Jenis: <b>${escapeHtml(jenisInfo)}</b> | Pencarian: <b>${escapeHtml(pencarianInfo)}</b> | Waktu Unduh: ${escapeHtml(new Date().toLocaleString('id-ID'))}</p>
-        <table border="1">
-          <thead>
-            <tr>
-              ${headers.map((h) => `<th>${escapeHtml(h)}</th>`).join('')}
-            </tr>
-          </thead>
-          <tbody>
-            ${dataRows
-              .map(
-                (row) =>
-                  `<tr>${row
-                    .map((val) => `<td>${escapeHtml(val)}</td>`)
-                    .join('')}</tr>`
-              )
-              .join('')}
-          </tbody>
-        </table>
-      </body>
-      </html>
-    `
-
-    const blob = new Blob([tableHtml], {
-      type: 'application/vnd.ms-excel;charset=utf-8',
+    await downloadStyledReportExcel({
+      fileName: `Laporan_Riwayat_Aktivitas_${todayIso}.xlsx`,
+      sheetName: 'Riwayat Aktivitas',
+      title: 'LAPORAN RIWAYAT AKTIVITAS INVENTARIS SIGKP',
+      subtitle: `Periode: ${rentangInfo} • Jenis: ${jenisInfo} • Pencarian: ${pencarianInfo} • Diunduh ${new Date().toLocaleString('id-ID')}`,
+      headers,
+      rows: dataRows,
+      colWidths: isOpnameOnly
+        ? [6, 14, 9, 16, 18, 30, 13, 13, 11, 42, 18]
+        : [6, 14, 9, 22, 18, 30, 48, 18],
+      alignments: isOpnameOnly
+        ? ['center', 'center', 'center', 'center', 'left', 'left', 'right', 'right', 'right', 'left', 'left']
+        : ['center', 'center', 'center', 'center', 'left', 'left', 'left', 'left'],
+      numberCols: isOpnameOnly ? [0, 6, 7] : [0],
+      signedCols: isOpnameOnly ? [8] : [],
+      textCols: [4],
+      boldCols: isOpnameOnly ? [8, 10] : [7],
     })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `Laporan_Riwayat_Aktivitas_${todayIso}.xls`
-    document.body.appendChild(a)
-    a.click()
-    document.body.removeChild(a)
-    URL.revokeObjectURL(url)
   }
 
   const columns = [
@@ -255,10 +244,31 @@ export default function RiwayatPage({ riwayat, setRiwayat }) {
               <span>Lihat Rincian</span>
             </button>
           )}
+          {row.opnameSessionKey && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation()
+                setDetailOpnameKey(row.opnameSessionKey)
+              }}
+              className="inline-flex shrink-0 items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800 transition-colors hover:bg-amber-600 hover:text-white"
+            >
+              <Eye size={13} />
+              <span>Lihat Rincian</span>
+            </button>
+          )}
         </div>
       ),
     },
-    { key: 'oleh', label: 'Oleh' },
+    {
+      key: 'oleh',
+      label: 'Oleh',
+      render: (value) => (
+        <span className="font-bold text-slate-900">
+          {value || '-'}
+        </span>
+      ),
+    },
   ]
 
   return (
@@ -274,9 +284,8 @@ export default function RiwayatPage({ riwayat, setRiwayat }) {
 
         <Button
           type="button"
-          variant="outline"
+          variant="outlineBrand"
           onClick={handleExportExcel}
-          className="border-[#8A7CD9] text-[#5B528D] hover:bg-[#8A7CD9]/10"
         >
           <Download size={16} className="mr-1.5" />
           Export Excel
@@ -386,6 +395,7 @@ export default function RiwayatPage({ riwayat, setRiwayat }) {
           data={filteredLog}
           onRowClick={(row) => {
             if (row.importId) setDetailImportId(row.importId)
+            else if (row.opnameSessionKey) setDetailOpnameKey(row.opnameSessionKey)
           }}
         />
       </section>
@@ -394,6 +404,12 @@ export default function RiwayatPage({ riwayat, setRiwayat }) {
         key={detailImportId || 'closed'}
         importId={detailImportId}
         onClose={() => setDetailImportId(null)}
+      />
+
+      <RiwayatOpnameDetailModal
+        key={detailOpnameKey || 'opname-closed'}
+        sessionKey={detailOpnameKey}
+        onClose={() => setDetailOpnameKey(null)}
       />
     </div>
   )

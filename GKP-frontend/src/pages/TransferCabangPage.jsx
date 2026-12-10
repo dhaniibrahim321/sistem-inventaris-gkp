@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Search,
   Package,
@@ -53,10 +53,18 @@ export default function TransferCabangPage({ barang = [], setRiwayat }) {
   const [success, setSuccess] = useState('')
   const [modalImportOpen, setModalImportOpen] = useState(false)
 
-  async function muatDataBarang() {
+  const [barangCache, setBarangCache] = useState({})
+  const filterParamsRef = useRef({})
+
+  const muatDataBarang = useCallback(async (paramsOverride = null) => {
     setLoading(true)
     try {
-      const res = await getDaftarStok({ limit: 30000 })
+      const params = paramsOverride ?? filterParamsRef.current ?? {}
+      const res = await getDaftarStok({
+        ...params,
+        has_stock: 1,
+        limit: 500,
+      })
       if (res?.data && Array.isArray(res.data)) {
         const mapped = res.data.map((b) => {
           const stokGudang = Number(b.stok_gudang || 0)
@@ -73,6 +81,11 @@ export default function TransferCabangPage({ barang = [], setRiwayat }) {
             totalStok: stokGudang + stokDisplay,
           }
         })
+        setBarangCache((prev) => {
+          const next = { ...prev }
+          for (const item of mapped) next[String(item.id)] = item
+          return next
+        })
         setDbBarang(mapped)
       }
     } catch (err) {
@@ -80,11 +93,20 @@ export default function TransferCabangPage({ barang = [], setRiwayat }) {
     } finally {
       setLoading(false)
     }
-  }
+  }, [])
 
   useEffect(() => {
-    muatDataBarang()
-  }, [])
+    const nextParams = {
+      ...(search.trim() ? { search: search.trim() } : {}),
+      ...(brandFilter.trim() ? { brand: brandFilter.trim() } : {}),
+      ...(varianFilter.trim() ? { varian: varianFilter.trim() } : {}),
+    }
+    filterParamsRef.current = nextParams
+    const timer = setTimeout(() => {
+      muatDataBarang(nextParams)
+    }, 250)
+    return () => clearTimeout(timer)
+  }, [search, brandFilter, varianFilter, muatDataBarang])
 
   const barangAktif = useMemo(() => {
     if (dbBarang) return dbBarang
@@ -101,12 +123,12 @@ export default function TransferCabangPage({ barang = [], setRiwayat }) {
   }, [dbBarang, barang])
 
   const barangById = useMemo(() => {
-    const map = new Map()
+    const map = new Map(Object.entries(barangCache))
     for (const item of barangAktif) {
       map.set(String(item.id), item)
     }
     return map
-  }, [barangAktif])
+  }, [barangAktif, barangCache])
 
   const barangTersedia = useMemo(
     () => barangAktif.filter((item) => item.totalStok > 0),
@@ -313,9 +335,7 @@ export default function TransferCabangPage({ barang = [], setRiwayat }) {
 
         <Button
           type="button"
-          variant="outline"
           onClick={() => setModalImportOpen(true)}
-          className="border-[#8A7CD9] text-[#5B528D] hover:bg-[#8A7CD9]/10"
         >
           <FileSpreadsheet size={16} className="mr-1.5" />
           Import Excel

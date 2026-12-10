@@ -1,14 +1,27 @@
 import apiClient from './apiClient'
 
-/**
- * Mengambil daftar barang & kloter untuk pengisian formulir Stock Opname
- * @param {string} search
- */
-export async function getOpnameFormData(search = '') {
-  const response = await apiClient.get('/opname/form', {
-    params: search ? { search } : {},
-  })
-  return response.data?.data
+export const OPNAME_RENDER_LIMIT = 500
+
+export async function getOpnameFormResponse(input = '') {
+  const rawParams = typeof input === 'string' ? { search: input } : input || {}
+  const safeLimit = Math.min(
+    Math.max(1, Number(rawParams.limit || OPNAME_RENDER_LIMIT)),
+    OPNAME_RENDER_LIMIT
+  )
+  const params = {
+    limit: safeLimit,
+    ...(rawParams.page ? { page: rawParams.page } : {}),
+    ...(rawParams.search ? { search: rawParams.search } : {}),
+    ...(rawParams.brand ? { brand: rawParams.brand } : {}),
+    ...(rawParams.varian ? { varian: rawParams.varian } : {}),
+  }
+  const response = await apiClient.get('/opname/form', { params })
+  return response.data
+}
+
+export async function getOpnameFormData(input = '') {
+  const res = await getOpnameFormResponse(input)
+  return res?.data
 }
 
 /**

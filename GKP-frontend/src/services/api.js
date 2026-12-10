@@ -43,10 +43,10 @@ async function request(endpoint, method = 'GET', data = null) {
   return result
 }
 
-export async function getBarang() {
-  const result = await request('/barang')
+export const RENDER_DATA_LIMIT = 500
 
-  return result.data.map((item) => ({
+function mapBarangItem(item) {
+  return {
     id: Number(item.id_barang),
     sku: item.sku,
     nama: item.nama_barang,
@@ -67,7 +67,34 @@ export async function getBarang() {
       lokasiRak: k.lokasiRak || '',
       catatan: k.catatan || '',
     })),
-  }))
+  }
+}
+
+export async function getBarangPaginated({
+  q = '',
+  brand = '',
+  varian = '',
+  page = 1,
+  limit = RENDER_DATA_LIMIT,
+} = {}) {
+  const safeLimit = Math.min(Math.max(1, Number(limit) || RENDER_DATA_LIMIT), RENDER_DATA_LIMIT)
+  const qs = new URLSearchParams({
+    page: String(page),
+    limit: String(safeLimit),
+    ...(q ? { q } : {}),
+    ...(brand ? { brand } : {}),
+    ...(varian ? { varian } : {}),
+  }).toString()
+  const result = await request(`/barang?${qs}`)
+  return {
+    data: Array.isArray(result.data) ? result.data.map(mapBarangItem) : [],
+    meta: result.meta || { page: 1, limit: safeLimit, total: (result.data || []).length, total_halaman: 1 },
+  }
+}
+
+export async function getBarang(params = {}) {
+  const { data } = await getBarangPaginated(params)
+  return data
 }
 
 export async function tambahBarang(data) {
@@ -82,8 +109,22 @@ export async function hapusBarang(id) {
   return request(`/barang/${id}`, 'DELETE')
 }
 
-export async function getRiwayat() {
-  const result = await request('/riwayat')
+export async function getRiwayat({
+  limit = RENDER_DATA_LIMIT,
+  jenis = '',
+  mulai = '',
+  akhir = '',
+  search = '',
+} = {}) {
+  const safeLimit = Math.min(Math.max(1, Number(limit) || RENDER_DATA_LIMIT), RENDER_DATA_LIMIT)
+  const qs = new URLSearchParams({
+    limit: String(safeLimit),
+    ...(jenis ? { jenis } : {}),
+    ...(mulai ? { mulai } : {}),
+    ...(akhir ? { akhir } : {}),
+    ...(search ? { search } : {}),
+  }).toString()
+  const result = await request(`/riwayat?${qs}`)
 
   return result.data
 }
@@ -98,5 +139,19 @@ export async function getRiwayatImportDetail(
     ...(search ? { search } : {}),
   }).toString()
   const result = await request(`/riwayat/import/${idImport}?${qs}`)
+  return result.data
+}
+
+export async function getRiwayatOpnameSessionDetail(
+  sessionKey,
+  { page = 1, limit = 50, search = '' } = {}
+) {
+  const qs = new URLSearchParams({
+    key: String(sessionKey),
+    page: String(page),
+    limit: String(limit),
+    ...(search ? { search } : {}),
+  }).toString()
+  const result = await request(`/riwayat/opname-session?${qs}`)
   return result.data
 }

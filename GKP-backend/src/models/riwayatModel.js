@@ -2,9 +2,36 @@ const pool = require('../config/db')
 const AppError = require('../utils/AppError')
 const { escapeLike } = require('../utils/helpers')
 
-async function getAll() {
+async function getAll({ limit = 500, jenis = '', mulai = '', akhir = '', search = '' } = {}) {
+  const safeLimit = Math.min(Math.max(1, Number(limit) || 500), 500)
+  const where = []
+  const params = []
+
+  if (jenis) {
+    where.push('riwayat_gabungan.jenis = ?')
+    params.push(jenis)
+  }
+  if (mulai) {
+    where.push('riwayat_gabungan.tanggal >= ?')
+    params.push(mulai)
+  }
+  if (akhir) {
+    where.push('riwayat_gabungan.tanggal <= ?')
+    params.push(akhir)
+  }
+  const searchTerms = String(search || '').trim().split(/\s+/).filter(Boolean)
+  for (const term of searchTerms) {
+    const like = `%${escapeLike(term)}%`
+    where.push(
+      '(riwayat_gabungan.sku LIKE ? OR riwayat_gabungan.nama LIKE ? OR riwayat_gabungan.keterangan LIKE ? OR riwayat_gabungan.oleh LIKE ?)'
+    )
+    params.push(like, like, like, like)
+  }
+
+  const whereSql = where.length > 0 ? `WHERE ${where.join(' AND ')}` : ''
+
   const [rows] = await pool.query(`
-    SELECT id, tanggal, waktu, jenis, sku, nama, jumlah, keterangan, oleh, tanggalTransaksi, dibuatPada, importId, importJenis
+    SELECT id, tanggal, waktu, jenis, sku, nama, jumlah, keterangan, oleh, tanggalTransaksi, dibuatPada, importId, importJenis, opnameSessionKey, stokSistem, stokFisik, selisihOpname
     FROM (
       SELECT
         CONCAT('aktivitas-', id_aktivitas) AS id,
@@ -20,9 +47,13 @@ async function getAll() {
         UNIX_TIMESTAMP(created_at) * 1000 AS dibuatPada,
         NULL AS importId,
         NULL AS importJenis,
+        NULL AS opnameSessionKey,
+        NULL AS stokSistem,
+        NULL AS stokFisik,
+        NULL AS selisihOpname,
         created_at AS sort_at
       FROM log_aktivitas
-      WHERE NOT (sku = 'IMPORT' AND jenis IN ('masuk', 'penjualan', 'pergerakan', 'transfer'))
+      WHERE NOT (sku = 'IMPORT' AND jenis IN ('masuk', 'penjualan', 'pergerakan', 'transfer', 'retur'))
       UNION ALL
       SELECT
         CONCAT('import-', li.id_import) AS id,
@@ -32,6 +63,7 @@ async function getAll() {
           WHEN 'penjualan' THEN 'penjualan'
           WHEN 'pergerakan' THEN 'pergerakan'
           WHEN 'transfer_cabang' THEN 'transfer'
+          WHEN 'retur_rusak' THEN 'retur'
           ELSE 'masuk'
         END AS jenis,
         'IMPORT' AS sku,
@@ -62,6 +94,12 @@ async function getAll() {
             li.jumlah_kloter, ' kloter FIFO), total -',
             li.total_qty, ' pcs dikirim ke cabang.'
           )
+          WHEN 'retur_rusak' THEN CONCAT(
+            'Retur & Barang Rusak "', li.nama_file, '": ',
+            li.jumlah_baris, ' SKU (',
+            li.jumlah_kloter, ' kloter FIFO), total -',
+            li.total_qty, ' pcs dikeluarkan.'
+          )
           ELSE CONCAT(
             'Import Excel "', li.nama_file, '": ',
             li.jumlah_baris, ' baris diproses (',
@@ -74,6 +112,10 @@ async function getAll() {
         UNIX_TIMESTAMP(li.created_at) * 1000 AS dibuatPada,
         li.id_import AS importId,
         li.jenis AS importJenis,
+        NULL AS opnameSessionKey,
+        NULL AS stokSistem,
+        NULL AS stokFisik,
+        NULL AS selisihOpname,
         li.created_at AS sort_at
       FROM log_import li
       JOIN users u ON u.id_user = li.id_user
@@ -97,6 +139,10 @@ async function getAll() {
         UNIX_TIMESTAMP(m.created_at) * 1000 AS dibuatPada,
         NULL AS importId,
         NULL AS importJenis,
+        NULL AS opnameSessionKey,
+        NULL AS stokSistem,
+        NULL AS stokFisik,
+        NULL AS selisihOpname,
         m.created_at AS sort_at
       FROM log_barang_masuk m
       JOIN kloter_stok k ON k.id_kloter = m.id_kloter
@@ -123,6 +169,10 @@ async function getAll() {
         UNIX_TIMESTAMP(p.created_at) * 1000 AS dibuatPada,
         NULL AS importId,
         NULL AS importJenis,
+        NULL AS opnameSessionKey,
+        NULL AS stokSistem,
+        NULL AS stokFisik,
+        NULL AS selisihOpname,
         p.created_at AS sort_at
       FROM log_pergerakan p
       JOIN kloter_stok k ON k.id_kloter = p.id_kloter
@@ -131,32 +181,51 @@ async function getAll() {
       WHERE (p.catatan IS NULL OR p.catatan NOT LIKE '[Import #%]%')
       UNION ALL
       SELECT
-        CONCAT('opname-', o.id_opname) AS id,
-        DATE_FORMAT(o.created_at, '%Y-%m-%d') AS tanggal,
-        DATE_FORMAT(o.created_at, '%H:%i') AS waktu,
+        CONCAT('opname-sesi-', o.id_user, '-', DATE_FORMAT(o.tanggal_opname, '%Y%m%d'), '-', DATE_FORMAT(o.created_at, '%Y%m%d%H%i')) AS id,
+        DATE_FORMAT(MAX(o.created_at), '%Y-%m-%d') AS tanggal,
+        DATE_FORMAT(MAX(o.created_at), '%H:%i') AS waktu,
         'opname' AS jenis,
-        COALESCE(o.sku, b.sku) AS sku,
-        CONCAT(
-          COALESCE(o.nama_barang, b.nama_barang),
-          IF(COALESCE(o.varian, b.varian) IS NULL OR COALESCE(o.varian, b.varian) = '', '', CONCAT(' (', COALESCE(o.varian, b.varian), ')'))
+        IF(COUNT(*) = 1, MAX(COALESCE(o.sku, b.sku)), 'OPNAME') AS sku,
+        IF(
+          COUNT(*) = 1,
+          MAX(CONCAT(
+            COALESCE(o.nama_barang, b.nama_barang),
+            IF(COALESCE(o.varian, b.varian) IS NULL OR COALESCE(o.varian, b.varian) = '', '', CONCAT(' (', COALESCE(o.varian, b.varian), ')'))
+          )),
+          CONCAT('Stok Opname (', COUNT(*), ' Barang)')
         ) AS nama,
-        o.selisih AS jumlah,
-        CONCAT(
-          k.nama_kloter, ': total stok sistem ', o.stok_sistem_display, ' -> stok fisik ', o.stok_fisik_display,
-          '. Selisih opname: ', IF(o.selisih > 0, '+', ''), o.selisih, ' pcs (', o.status, '). ',
-          'Tanggal opname: ', DATE_FORMAT(o.tanggal_opname, '%Y-%m-%d'), '.',
-          IF(o.catatan IS NULL OR o.catatan = '', '', CONCAT(' Keterangan: ', o.catatan))
+        SUM(o.selisih) AS jumlah,
+        IF(
+          COUNT(*) = 1,
+          CONCAT(
+            MAX(k.nama_kloter), ': stok sistem ', MAX(o.stok_sistem_display), ' -> stok fisik ', MAX(o.stok_fisik_display),
+            '. Selisih opname: ', IF(MAX(o.selisih) > 0, '+', ''), MAX(o.selisih), ' pcs (', MAX(o.status), '). ',
+            'Tanggal opname: ', DATE_FORMAT(o.tanggal_opname, '%Y-%m-%d'), '.',
+            IF(MAX(o.catatan) IS NULL OR MAX(o.catatan) = '', '', CONCAT(' Keterangan: ', MAX(o.catatan)))
+          ),
+          CONCAT(
+            'Stok Opname ', COUNT(*), ' barang (',
+            SUM(CASE WHEN o.status = 'sesuai' THEN 1 ELSE 0 END), ' sesuai, ',
+            SUM(CASE WHEN o.status = 'kurang' THEN 1 ELSE 0 END), ' kurang, ',
+            SUM(CASE WHEN o.status = 'lebih' THEN 1 ELSE 0 END), ' lebih). ',
+            'Tanggal opname: ', DATE_FORMAT(o.tanggal_opname, '%Y-%m-%d'), '.'
+          )
         ) AS keterangan,
         u.nama AS oleh,
         DATE_FORMAT(o.tanggal_opname, '%Y-%m-%d') AS tanggalTransaksi,
-        UNIX_TIMESTAMP(o.created_at) * 1000 AS dibuatPada,
+        UNIX_TIMESTAMP(MAX(o.created_at)) * 1000 AS dibuatPada,
         NULL AS importId,
         NULL AS importJenis,
-        o.created_at AS sort_at
+        CONCAT(o.id_user, '|', DATE_FORMAT(o.tanggal_opname, '%Y-%m-%d'), '|', DATE_FORMAT(o.created_at, '%Y-%m-%d %H:%i')) AS opnameSessionKey,
+        IF(COUNT(*) = 1, MAX(o.stok_sistem_display), NULL) AS stokSistem,
+        IF(COUNT(*) = 1, MAX(o.stok_fisik_display), NULL) AS stokFisik,
+        IF(COUNT(*) = 1, MAX(o.selisih), SUM(o.selisih)) AS selisihOpname,
+        MAX(o.created_at) AS sort_at
       FROM stok_opname o
       JOIN kloter_stok k ON k.id_kloter = o.id_kloter
       JOIN barang b ON b.id_barang = k.id_barang
       JOIN users u ON u.id_user = o.id_user
+      GROUP BY o.id_user, o.tanggal_opname, DATE_FORMAT(o.created_at, '%Y-%m-%d %H:%i'), u.nama
       UNION ALL
       SELECT
         CONCAT('stok-', ls.id_log_stok) AS id,
@@ -186,15 +255,21 @@ async function getAll() {
         UNIX_TIMESTAMP(ls.created_at) * 1000 AS dibuatPada,
         NULL AS importId,
         NULL AS importJenis,
+        NULL AS opnameSessionKey,
+        NULL AS stokSistem,
+        NULL AS stokFisik,
+        NULL AS selisihOpname,
         ls.created_at AS sort_at
       FROM log_stok ls
       JOIN kloter_stok k ON k.id_kloter = ls.id_kloter
       JOIN barang b ON b.id_barang = k.id_barang
       JOIN users u ON u.id_user = ls.id_user
-      WHERE (ls.catatan IS NULL OR (ls.catatan NOT LIKE '[Import #%]%' AND ls.catatan NOT LIKE '[Transfer Cabang]%'))
+      WHERE (ls.catatan IS NULL OR (ls.catatan NOT LIKE '[Import #%]%' AND ls.catatan NOT LIKE '[Transfer Cabang]%' AND ls.catatan NOT LIKE '[Retur & Rusak]%'))
     ) riwayat_gabungan
+    ${whereSql}
     ORDER BY sort_at DESC, dibuatPada DESC
-  `)
+    LIMIT ?
+  `, [...params, safeLimit])
 
   return rows
 }
@@ -375,7 +450,7 @@ async function getImportDetail(idImport, { page = 1, limit = 50, search = '' } =
     }
   }
 
-  if (info.jenis === 'transfer_cabang') {
+  if (info.jenis === 'transfer_cabang' || info.jenis === 'retur_rusak') {
     const tagPrefix = `[Import #${idImport}]%`
     const where = ['ls.catatan LIKE ?']
     const params = [tagPrefix]
@@ -442,4 +517,104 @@ async function getImportDetail(idImport, { page = 1, limit = 50, search = '' } =
   }
 }
 
-module.exports = { getAll, getImportDetail }
+async function getOpnameSessionDetail(
+  { idUser, tanggalOpname, menit },
+  { page = 1, limit = 50, search = '' } = {}
+) {
+  const baseWhere = [
+    'o.id_user = ?',
+    'o.tanggal_opname = ?',
+    "DATE_FORMAT(o.created_at, '%Y-%m-%d %H:%i') = ?",
+  ]
+  const baseParams = [idUser, tanggalOpname, menit]
+
+  const [[summary]] = await pool.query(
+    `SELECT COUNT(*) AS total_item,
+            SUM(CASE WHEN o.status = 'sesuai' THEN 1 ELSE 0 END) AS sesuai,
+            SUM(CASE WHEN o.status = 'kurang' THEN 1 ELSE 0 END) AS kurang,
+            SUM(CASE WHEN o.status = 'lebih' THEN 1 ELSE 0 END) AS lebih,
+            DATE_FORMAT(MAX(o.created_at), '%Y-%m-%d') AS tanggal,
+            DATE_FORMAT(MAX(o.created_at), '%H:%i') AS waktu,
+            u.nama AS oleh
+     FROM stok_opname o
+     JOIN users u ON u.id_user = o.id_user
+     WHERE ${baseWhere.join(' AND ')}
+     GROUP BY u.nama`,
+    baseParams
+  )
+
+  if (!summary || Number(summary.total_item || 0) === 0) {
+    throw new AppError('Data sesi stok opname tidak ditemukan.', 404)
+  }
+
+  const offset = (page - 1) * limit
+  const trimmedSearch = String(search || '').trim()
+  const like = trimmedSearch ? `%${escapeLike(trimmedSearch)}%` : ''
+
+  const where = [...baseWhere]
+  const params = [...baseParams]
+  if (like) {
+    where.push(
+      '(COALESCE(o.sku, b.sku) LIKE ? OR COALESCE(o.nama_barang, b.nama_barang) LIKE ? OR COALESCE(o.varian, b.varian) LIKE ? OR COALESCE(o.brand, b.brand) LIKE ? OR o.catatan LIKE ?)'
+    )
+    params.push(like, like, like, like, like)
+  }
+  const whereSql = `WHERE ${where.join(' AND ')}`
+
+  const [[{ total }]] = await pool.query(
+    `SELECT COUNT(*) AS total
+     FROM stok_opname o
+     JOIN kloter_stok k ON k.id_kloter = o.id_kloter
+     JOIN barang b ON b.id_barang = k.id_barang
+     ${whereSql}`,
+    params
+  )
+
+  const [items] = await pool.query(
+    `SELECT o.id_opname AS id,
+            COALESCE(o.sku, b.sku) AS sku,
+            COALESCE(o.nama_barang, b.nama_barang) AS nama_barang,
+            COALESCE(o.varian, b.varian) AS varian,
+            COALESCE(o.brand, b.brand) AS brand,
+            k.nama_kloter,
+            o.stok_sistem_display AS stok_sistem,
+            o.stok_fisik_display AS stok_fisik,
+            o.selisih,
+            o.status,
+            o.catatan
+     FROM stok_opname o
+     JOIN kloter_stok k ON k.id_kloter = o.id_kloter
+     JOIN barang b ON b.id_barang = k.id_barang
+     ${whereSql}
+     ORDER BY o.id_opname ASC
+     LIMIT ? OFFSET ?`,
+    [...params, limit, offset]
+  )
+
+  return {
+    session_info: {
+      tanggal_opname: tanggalOpname,
+      tanggal: summary.tanggal,
+      waktu: summary.waktu,
+      oleh: summary.oleh,
+      total_item: Number(summary.total_item || 0),
+      sesuai: Number(summary.sesuai || 0),
+      kurang: Number(summary.kurang || 0),
+      lebih: Number(summary.lebih || 0),
+    },
+    items: items.map((r) => ({
+      ...r,
+      stok_sistem: Number(r.stok_sistem ?? 0),
+      stok_fisik: Number(r.stok_fisik ?? 0),
+      selisih: Number(r.selisih ?? 0),
+    })),
+    meta: {
+      page,
+      limit,
+      total_items: Number(total),
+      total_pages: Math.max(1, Math.ceil(Number(total) / limit)),
+    },
+  }
+}
+
+module.exports = { getAll, getImportDetail, getOpnameSessionDetail }

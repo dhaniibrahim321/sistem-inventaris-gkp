@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CheckCircle2, ClipboardCheck, Info, Download, Search, X } from 'lucide-react'
 import { Button, Input, Card, Badge, Table } from '../components/common'
 import * as opnameService from '../services/opnameService'
@@ -7,6 +7,7 @@ import { buatEntriRiwayat, tambahRiwayat } from '../services/riwayatService'
 import { todayISOString } from '../utils/dateHelpers'
 import { getKloterList } from '../utils/kloterHelpers'
 import { cocokPencarian } from '../utils/brandHelpers'
+import { downloadStyledReportExcel } from '../utils/styledExcel'
 
 function cocokFilterTeks(nilaiField, kataKunci) {
   const cleaned = String(kataKunci ?? '').trim().toLowerCase()
@@ -16,14 +17,6 @@ function cocokFilterTeks(nilaiField, kataKunci) {
     .split(/\s+/)
     .filter(Boolean)
     .every((term) => teksField.includes(term))
-}
-
-function escapeHtml(value) {
-  return String(value ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
 }
 
 function getStatus(selisih) {
@@ -84,14 +77,27 @@ const OPSI_KETERANGAN_OPNAME = [
 
 export default function StockOpnamePage({ barang = [], setBarang, setRiwayat }) {
   const [dbBarang, setDbBarang] = useState(null)
+  const [totalDb, setTotalDb] = useState(0)
   const [loading, setLoading] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [errorSubmit, setErrorSubmit] = useState('')
+  const [barangCache, setBarangCache] = useState({})
+  const filterParamsRef = useRef({})
 
-  const muatDataOpname = async () => {
+  const [tanggal, setTanggal] = useState(todayISOString())
+  const [searchSku, setSearchSku] = useState('')
+  const [brandFilter, setBrandFilter] = useState('')
+  const [varianFilter, setVarianFilter] = useState('')
+
+  const muatDataOpname = useCallback(async (paramsOverride = null) => {
     try {
       setLoading(true)
-      const data = await opnameService.getOpnameFormData()
+      const params = paramsOverride ?? filterParamsRef.current ?? {}
+      const res = await opnameService.getOpnameFormResponse({
+        ...params,
+        limit: opnameService.OPNAME_RENDER_LIMIT,
+      })
+      const data = res?.data
       if (Array.isArray(data)) {
         const mapped = data.map((b) => ({
           id: b.id_barang,
@@ -113,33 +119,52 @@ export default function StockOpnamePage({ barang = [], setBarang, setRiwayat }) 
             jumlahAwal: Number(k.jumlah_awal || (k.stok_gudang + k.stok_display) || 0),
           })),
         }))
+        setBarangCache((prev) => {
+          const next = { ...prev }
+          for (const item of mapped) next[String(item.id)] = item
+          return next
+        })
         setDbBarang(mapped)
+        setTotalDb(Number(res?.meta?.total ?? mapped.length))
       }
     } catch (err) {
       console.warn('Gagal memuat data opname dari backend:', err.message)
     } finally {
       setLoading(false)
     }
-  }
-
-  useEffect(() => {
-    muatDataOpname()
   }, [])
 
-  const barangAktif = dbBarang ?? (barang || [])
+  useEffect(() => {
+    const nextParams = {
+      ...(searchSku.trim() ? { search: searchSku.trim() } : {}),
+      ...(brandFilter.trim() ? { brand: brandFilter.trim() } : {}),
+      ...(varianFilter.trim() ? { varian: varianFilter.trim() } : {}),
+    }
+    filterParamsRef.current = nextParams
+    const timer = setTimeout(() => {
+      muatDataOpname(nextParams)
+    }, 250)
+    return () => clearTimeout(timer)
+  }, [searchSku, brandFilter, varianFilter, muatDataOpname])
 
-  const [tanggal, setTanggal] = useState(todayISOString())
-
-  // Filter tabel opname: SKU/Nama, Brand, dan Varian
-  const [searchSku, setSearchSku] = useState('')
-  const [brandFilter, setBrandFilter] = useState('')
-  const [varianFilter, setVarianFilter] = useState('')
-
-  // Kloter yang dipilih per baris: { [idBarang]: idKloter }
   const [pilihanKloter, setPilihanKloter] = useState({})
-
-  // Stok fisik per barang: { [idBarang]: '12' }
   const [stokFisik, setStokFisik] = useState({})
+
+  const barangAktif = useMemo(() => {
+    const base = dbBarang ?? (barang || [])
+    const existingIds = new Set(base.map((item) => String(item.id)))
+    const extras = []
+    for (const [key, val] of Object.entries(stokFisik)) {
+      if (val !== undefined && val !== '' && !existingIds.has(String(key))) {
+        const cached = barangCache[String(key)]
+        if (cached) {
+          extras.push(cached)
+          existingIds.add(String(key))
+        }
+      }
+    }
+    return extras.length > 0 ? [...base, ...extras] : base
+  }, [dbBarang, barang, stokFisik, barangCache])
   // Lokasi penyesuaian saat ada selisih: { [idBarang]: 'display' | 'gudang' }
   const [lokasiPenyesuaian, setLokasiPenyesuaian] = useState({})
   // Keterangan dropdown & detail catatan opsional per barang
@@ -367,7 +392,7 @@ export default function StockOpnamePage({ barang = [], setBarang, setRiwayat }) 
     })
   }
 
-  function handleDownloadExcel() {
+  async function handleDownloadExcel() {
     if (filteredRows.length === 0) {
       alert('Tidak ada data yang sesuai filter untuk diunduh.')
       return
@@ -415,7 +440,7 @@ export default function StockOpnamePage({ barang = [], setBarang, setRiwayat }) 
         r.display ?? 0,
         r.totalStok ?? (r.gudang ?? 0) + (r.display ?? 0),
         r.fisik !== null ? r.fisik : '-',
-        r.selisih !== null ? (r.selisih > 0 ? `+${r.selisih}` : r.selisih) : '-',
+        r.selisih !== null ? r.selisih : '-',
         statusText,
         r.catatan || '-',
       ]
@@ -429,70 +454,29 @@ export default function StockOpnamePage({ barang = [], setBarang, setRiwayat }) 
       .filter(Boolean)
       .join(' | ')
 
-    const tableHtml = `
-      <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
-      <head>
-        <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
-        <!--[if gte mso 9]>
-        <xml>
-          <x:ExcelWorkbook>
-            <x:ExcelWorksheets>
-              <x:ExcelWorksheet>
-                <x:Name>Hasil Stok Opname</x:Name>
-                <x:WorksheetOptions><x:DisplayGridlines/></x:WorksheetOptions>
-              </x:ExcelWorksheet>
-            </x:ExcelWorksheets>
-          </x:ExcelWorkbook>
-        </xml>
-        <![endif]-->
-        <style>
-          th { background-color: #8A7CD9; color: #ffffff; padding: 8px; font-weight: bold; border: 1px solid #cccccc; text-align: left; }
-          td { padding: 6px; border: 1px solid #cccccc; }
-        </style>
-      </head>
-      <body>
-        <h2>LAPORAN HASIL STOK OPNAME GUDANG & DISPLAY</h2>
-        <p>Tanggal Opname: <b>${escapeHtml(tanggal)}</b> | Waktu Unduh: ${escapeHtml(new Date().toLocaleString('id-ID'))}${infoFilter ? ` | Filter: <b>${escapeHtml(infoFilter)}</b>` : ''}</p>
-        <table border="1">
-          <thead>
-            <tr>
-              ${headers.map((h) => `<th>${escapeHtml(h)}</th>`).join('')}
-            </tr>
-          </thead>
-          <tbody>
-            ${dataRows
-              .map(
-                (row) =>
-                  `<tr>${row
-                    .map((val) => `<td>${escapeHtml(val)}</td>`)
-                    .join('')}</tr>`
-              )
-              .join('')}
-          </tbody>
-        </table>
-      </body>
-      </html>
-    `
-
     const brandSlug = brandFilter
       .trim()
       .replace(/[^a-zA-Z0-9_-]+/g, '_')
       .replace(/^_+|_+$/g, '')
     const namaFile = brandSlug
-      ? `Laporan_Stok_Opname_${brandSlug}_${tanggal}.xls`
-      : `Laporan_Stok_Opname_${tanggal}.xls`
+      ? `Laporan_Stok_Opname_${brandSlug}_${tanggal}.xlsx`
+      : `Laporan_Stok_Opname_${tanggal}.xlsx`
 
-    const blob = new Blob([tableHtml], {
-      type: 'application/vnd.ms-excel;charset=utf-8',
+    await downloadStyledReportExcel({
+      fileName: namaFile,
+      sheetName: 'Hasil Stok Opname',
+      title: 'LAPORAN HASIL STOK OPNAME GUDANG & DISPLAY',
+      subtitle: `Tanggal Opname: ${tanggal} • Diunduh ${new Date().toLocaleString('id-ID')}${infoFilter ? ` • Filter: ${infoFilter}` : ''}`,
+      headers,
+      rows: dataRows,
+      colWidths: [6, 18, 32, 18, 18, 12, 16, 16, 13, 13, 14, 12, 26],
+      alignments: ['center', 'left', 'left', 'left', 'left', 'center', 'right', 'right', 'right', 'right', 'right', 'center', 'left'],
+      numberCols: [0, 6, 7, 8, 9],
+      signedCols: [10],
+      textCols: [1],
+      boldCols: [8, 10],
+      statusColIndex: 11,
     })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = namaFile
-    document.body.appendChild(a)
-    a.click()
-    document.body.removeChild(a)
-    URL.revokeObjectURL(url)
   }
 
   /* =========================================
@@ -755,9 +739,8 @@ export default function StockOpnamePage({ barang = [], setBarang, setRiwayat }) 
         </div>
         <Button
           type="button"
-          variant="outline"
+          variant="outlineBrand"
           onClick={handleDownloadExcel}
-          className="border-[#8A7CD9] text-[#5B528D] hover:bg-[#8A7CD9]/10"
         >
           <Download size={16} className="mr-1.5" />
           Unduh Hasil Excel
@@ -782,7 +765,14 @@ export default function StockOpnamePage({ barang = [], setBarang, setRiwayat }) 
         </div>
       )}
 
-      {barangAktif.length === 0 && !loading ? (
+      {totalDb > opnameService.OPNAME_RENDER_LIMIT && (
+        <p className="text-xs text-slate-500">
+          Menampilkan maksimal {opnameService.OPNAME_RENDER_LIMIT.toLocaleString('id-ID')} dari{' '}
+          {totalDb.toLocaleString('id-ID')} barang demi performa server. Gunakan pencarian atau filter untuk menemukan barang lainnya.
+        </p>
+      )}
+
+      {barangAktif.length === 0 && !loading && !filterAktif ? (
         <section className="bg-white rounded-xl border border-slate-200 shadow-sm p-10 text-center text-sm text-slate-400">
           Belum ada data barang. Tambahkan barang lewat halaman Kelola Data
           Barang terlebih dahulu.

@@ -295,19 +295,22 @@ function PanelDaftar({
   title,
   count,
   type = 'danger',
+  loading = false,
   amanIcon: AmanIcon,
   amanJudul,
   amanKeterangan,
   children,
 }) {
-  const aman = count === 0
-  const warnaIcon = aman
-    ? 'text-emerald-500'
-    : type === 'warning'
-      ? 'text-amber-500'
-      : type === 'neutral'
-        ? 'text-slate-500'
-        : 'text-rose-500'
+  const aman = !loading && count === 0
+  const warnaIcon = loading
+    ? 'text-slate-400'
+    : aman
+      ? 'text-emerald-500'
+      : type === 'warning'
+        ? 'text-amber-500'
+        : type === 'neutral'
+          ? 'text-slate-500'
+          : 'text-rose-500'
 
   return (
     <section
@@ -320,11 +323,15 @@ function PanelDaftar({
           {title}
         </h2>
         <div className="ml-auto">
-          <StatusCount count={count} type={type} />
+          {!loading && <StatusCount count={count} type={type} />}
         </div>
       </header>
 
-      {aman ? (
+      {loading ? (
+        <div className="flex flex-1 items-center justify-center px-4 text-xs text-slate-400">
+          Memuat data...
+        </div>
+      ) : aman ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-2 px-4 text-center">
           <div className="flex h-11 w-11 items-center justify-center rounded-lg bg-emerald-50 text-emerald-500">
             <AmanIcon size={20} />
@@ -378,6 +385,8 @@ function BarisBarang({
   )
 }
 
+const MAKS_PANEL_DASHBOARD = 50
+
 export default function DashboardPage({ barang = [], riwayat = [] }) {
   const navigate = useNavigate()
   const settings = useMemo(() => loadDashboardSettings(), [])
@@ -387,6 +396,7 @@ export default function DashboardPage({ barang = [], riwayat = [] }) {
 
   const [selectedSku, setSelectedSku] = useState('')
   const [grafikBesar, setGrafikBesar] = useState(false)
+  const [loadingPanels, setLoadingPanels] = useState(true)
 
   const [apiData, setApiData] = useState({
     ringkasan: null,
@@ -400,18 +410,13 @@ export default function DashboardPage({ barang = [], riwayat = [] }) {
   useEffect(() => {
     let cancel = false
 
-    async function loadData() {
+    async function loadPanels() {
       try {
-        const [ringkasan, statistik, kritis, exp, aktivitas] = await Promise.allSettled([
+        const [ringkasan, kritis, exp, aktivitas] = await Promise.allSettled([
           dashboardService.getRingkasan({
             batas_gudang: settings.stokKritisGudang,
             batas_display: settings.stokKritisDisplay,
             hari_kedaluwarsa: (settings.kadaluarsaBulan ?? 3) * 30,
-          }),
-          dashboardService.getStatistik({
-            start: startDate,
-            end: endDate,
-            sku: selectedSku,
           }),
           dashboardService.getStokKritis({
             batas_gudang: settings.stokKritisGudang,
@@ -424,10 +429,10 @@ export default function DashboardPage({ barang = [], riwayat = [] }) {
         ])
 
         if (!cancel) {
-          setApiData({
+          setApiData((prev) => ({
+            ...prev,
             ringkasan: ringkasan.status === 'fulfilled' ? ringkasan.value : null,
-            statistik: statistik.status === 'fulfilled' ? statistik.value : null,
-                  stokKritisGudang:
+            stokKritisGudang:
               kritis.status === 'fulfilled' && Array.isArray(kritis.value?.gudang)
                 ? kritis.value.gudang.map((b) => ({
                     id: b.id_barang,
@@ -495,18 +500,43 @@ export default function DashboardPage({ barang = [], riwayat = [] }) {
                     }
                   })
                 : null,
-          })
+          }))
         }
       } catch (err) {
         console.warn('Dashboard API load error:', err.message)
+      } finally {
+        if (!cancel) setLoadingPanels(false)
       }
     }
 
-    loadData()
+    loadPanels()
     return () => {
       cancel = true
     }
-  }, [startDate, endDate, selectedSku, settings])
+  }, [settings])
+
+  useEffect(() => {
+    let cancel = false
+
+    dashboardService
+      .getStatistik({
+        start: startDate,
+        end: endDate,
+        sku: selectedSku,
+      })
+      .then((stat) => {
+        if (!cancel) {
+          setApiData((prev) => ({ ...prev, statistik: stat }))
+        }
+      })
+      .catch((err) => {
+        console.warn('Dashboard statistik load error:', err.message)
+      })
+
+    return () => {
+      cancel = true
+    }
+  }, [startDate, endDate, selectedSku])
 
   function handleStartChange(value) {
     if (!value) return
@@ -611,6 +641,7 @@ export default function DashboardPage({ barang = [], riwayat = [] }) {
 
   const stokKritisGudang = useMemo(() => {
     if (apiData.stokKritisGudang) return apiData.stokKritisGudang
+    if (loadingPanels) return []
     const batas = Number(settings.stokKritisGudang ?? 5)
     return barang
       .filter(
@@ -620,10 +651,12 @@ export default function DashboardPage({ barang = [], riwayat = [] }) {
         (a, b) =>
           Number(a.stokGudang ?? 0) - Number(b.stokGudang ?? 0)
       )
-  }, [barang, settings.stokKritisGudang, apiData.stokKritisGudang])
+      .slice(0, MAKS_PANEL_DASHBOARD)
+  }, [barang, settings.stokKritisGudang, apiData.stokKritisGudang, loadingPanels])
 
   const stokKritisDisplay = useMemo(() => {
     if (apiData.stokKritisDisplay) return apiData.stokKritisDisplay
+    if (loadingPanels) return []
     const batas = Number(settings.stokKritisDisplay ?? 3)
     return barang
       .filter(
@@ -633,10 +666,12 @@ export default function DashboardPage({ barang = [], riwayat = [] }) {
         (a, b) =>
           Number(a.stokDisplay ?? 0) - Number(b.stokDisplay ?? 0)
       )
-  }, [barang, settings.stokKritisDisplay, apiData.stokKritisDisplay])
+      .slice(0, MAKS_PANEL_DASHBOARD)
+  }, [barang, settings.stokKritisDisplay, apiData.stokKritisDisplay, loadingPanels])
 
   const kedaluwarsa = useMemo(() => {
     if (apiData.kedaluwarsa) return apiData.kedaluwarsa
+    if (loadingPanels) return []
     const batasHari = Number(settings.kadaluarsaBulan ?? 3) * 30
     const hasil = []
 
@@ -652,13 +687,14 @@ export default function DashboardPage({ barang = [], riwayat = [] }) {
       })
     })
 
-    return hasil.sort((a, b) => a.sisa - b.sisa)
-  }, [barang, settings.kadaluarsaBulan, apiData.kedaluwarsa])
+    return hasil.sort((a, b) => a.sisa - b.sisa).slice(0, MAKS_PANEL_DASHBOARD)
+  }, [barang, settings.kadaluarsaBulan, apiData.kedaluwarsa, loadingPanels])
 
   const activityFeed = useMemo(() => {
     if (apiData.aktivitas) return apiData.aktivitas
+    if (loadingPanels) return []
     return sortRiwayatTerbaru(riwayat).slice(0, MAKS_AKTIVITAS)
-  }, [riwayat, apiData.aktivitas])
+  }, [riwayat, apiData.aktivitas, loadingPanels])
 
   const keCatatBarang = (item) =>
     navigate('/barang-masuk', { state: { barangId: item.id } })
@@ -948,6 +984,7 @@ export default function DashboardPage({ barang = [], riwayat = [] }) {
           icon={AlertTriangle}
           title="Stok Kritis Barang Gudang"
           count={stokKritisGudang.length}
+          loading={loadingPanels}
           amanIcon={Package}
           amanJudul="Stok gudang aman"
           amanKeterangan="Tidak ada barang yang hampir habis di gudang."
@@ -973,6 +1010,7 @@ export default function DashboardPage({ barang = [], riwayat = [] }) {
           icon={AlertTriangle}
           title="Stok Kritis Barang Display"
           count={stokKritisDisplay.length}
+          loading={loadingPanels}
           amanIcon={Store}
           amanJudul="Stok display aman"
           amanKeterangan="Tidak ada stok display yang kritis."
@@ -999,6 +1037,7 @@ export default function DashboardPage({ barang = [], riwayat = [] }) {
           title="Stok Barang Mendekati Kedaluwarsa"
           count={kedaluwarsa.length}
           type="warning"
+          loading={loadingPanels}
           amanIcon={Clock}
           amanJudul="Aman"
           amanKeterangan="Tidak ada barang yang mendekati kedaluwarsa."
@@ -1036,6 +1075,7 @@ export default function DashboardPage({ barang = [], riwayat = [] }) {
           title="Aktivitas Terbaru"
           count={activityFeed.length}
           type="neutral"
+          loading={loadingPanels}
           amanIcon={ClipboardCheck}
           amanJudul="Belum ada aktivitas."
           amanKeterangan="Aktivitas akan muncul setelah ada pencatatan."
@@ -1063,7 +1103,7 @@ export default function DashboardPage({ barang = [], riwayat = [] }) {
                       {log.nama}: {log.keterangan}
                     </p>
                     <p className="mt-1 text-[10px] text-slate-400">
-                      {log.oleh} • {formatTanggal(log.tanggal)} {log.waktu}
+                      <strong className="font-bold text-slate-800">{log.oleh}</strong> • {formatTanggal(log.tanggal)} {log.waktu}
                     </p>
                   </div>
                 </button>

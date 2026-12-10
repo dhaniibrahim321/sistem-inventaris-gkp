@@ -17,6 +17,20 @@ export async function syncCurrentUser() {
   return null
 }
 
+export async function refreshAuthSession() {
+  const response = await apiClient.post('/auth/refresh')
+  const payload = response.data?.data
+  if (payload?.token) {
+    localStorage.setItem('token', payload.token)
+  }
+  if (payload?.user && typeof payload.user === 'object') {
+    const normalized = { ...payload.user, role: normalizeRole(payload.user.role) }
+    localStorage.setItem('user', JSON.stringify(normalized))
+    window.dispatchEvent(new Event('auth-user-updated'))
+  }
+  return payload || null
+}
+
 export async function getDaftarStaf() {
   const response = await apiClient.get('/auth/users')
   return response.data?.data

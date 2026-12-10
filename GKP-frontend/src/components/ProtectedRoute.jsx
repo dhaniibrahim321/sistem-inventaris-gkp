@@ -1,11 +1,11 @@
 
 import { Navigate, Outlet } from 'react-router-dom';
+import { clearAuthSession, isStoredTokenActive } from '../services/apiClient';
 import { getStoredUser, normalizeRole } from '../services/userService';
 
 export default function ProtectedRoute({ allowedRoles } = {}) {
-  const token = localStorage.getItem('token');
-
-  if (!token) {
+  if (!isStoredTokenActive()) {
+    clearAuthSession();
     return <Navigate to="/" replace />;
   }
 

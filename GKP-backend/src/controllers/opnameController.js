@@ -4,18 +4,25 @@ const { parsePagination, likeTerm, paginationMeta } = require('../utils/query')
 const stokModel = require('../models/stokModel')
 const model = require('../models/opnameModel')
 
-const MAKS_FORM_ITEM = 30000
+const MAKS_FORM_ITEM = 500
 const MAKS_SIMPAN_ITEM = 1000
 const STATUS_VALID = ['sesuai', 'kurang', 'lebih']
 
-// Daftar barang + kloter + stok sistem untuk form opname.
 const daftarForm = asyncHandler(async (req, res) => {
+  const pg = parsePagination(req.query, { defaultLimit: MAKS_FORM_ITEM, maxLimit: MAKS_FORM_ITEM })
   const search = String(req.query.search ?? '').trim()
-  const { data } = await stokModel.daftar({
-    search, brand: '', status: '', batas: 0,
-    likeSearch: likeTerm(search), limit: MAKS_FORM_ITEM, offset: 0,
+  const brand = String(req.query.brand ?? '').trim()
+  const varian = String(req.query.varian ?? '').trim()
+  const { data, total } = await stokModel.daftar({
+    search,
+    brand,
+    varian,
+    status: '',
+    batas: 0,
+    limit: pg.limit,
+    offset: pg.offset,
   })
-  res.json({ success: true, data })
+  res.json({ success: true, data, meta: paginationMeta(pg, total) })
 })
 
 // Simpan hasil opname. Body:

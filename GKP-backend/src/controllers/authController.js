@@ -99,7 +99,7 @@ exports.login = asyncHandler(async (req, res) => {
     nama: user.nama,
     role: normalizeRole(user.role),
   }
-  const expiresIn = process.env.JWT_EXPIRES_IN || '8h'
+  const expiresIn = process.env.JWT_EXPIRES_IN || '12h'
   const token = jwt.sign(profile, process.env.JWT_SECRET, {
     algorithm: 'HS256',
     expiresIn,
@@ -111,6 +111,26 @@ exports.login = asyncHandler(async (req, res) => {
     data: { token, token_type: 'Bearer', expires_in: expiresIn, user: profile },
   })
 })
+
+exports.refresh = (req, res) => {
+  const profile = {
+    id_user: req.user.id_user,
+    username: req.user.username,
+    nama: req.user.nama,
+    role: normalizeRole(req.user.role),
+  }
+  const expiresIn = process.env.JWT_EXPIRES_IN || '12h'
+  const token = jwt.sign(profile, process.env.JWT_SECRET, {
+    algorithm: 'HS256',
+    expiresIn,
+    subject: String(profile.id_user),
+  })
+
+  return sendSuccess(res, {
+    message: 'Sesi berhasil diperpanjang.',
+    data: { token, token_type: 'Bearer', expires_in: expiresIn, user: profile },
+  })
+}
 
 exports.me = (req, res) =>
   sendSuccess(res, { message: 'Data pengguna berhasil diambil.', data: { user: req.user } })

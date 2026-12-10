@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import {
   Search,
@@ -42,6 +42,8 @@ import {
 import { simpanBarangMasuk } from '../services/barangMasukService'
 import * as stokService from '../services/stokService'
 
+const SUMBER_MASUK_MANUAL = ['PO Supplier', 'Retur dari Customer', 'Retur dari Cabang', 'Lainnya']
+
 const LIST_PAGE_SIZE = 30
 
 function cocokFilterTeks(nilaiField, kataKunci) {
@@ -71,63 +73,100 @@ export default function BarangMasukPage({
   const [loading, setLoading] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [modalImportOpen, setModalImportOpen] = useState(false)
-
-  async function muatDataBarang() {
-    setLoading(true)
-    try {
-      const res = await stokService.getDaftarStok({ limit: 30000 })
-      if (res?.data && Array.isArray(res.data)) {
-        const mapped = res.data.map((b) => ({
-          id: b.id_barang,
-          sku: b.sku,
-          nama: b.nama_barang,
-          varian: b.varian || '',
-          brand: b.brand || '',
-          satuan: b.satuan || 'pcs',
-          gambar: b.foto_url || null,
-          stokGudang: Number(b.stok_gudang || 0),
-          stokDisplay: Number(b.stok_display || 0),
-          totalStok: Number(b.total || b.total_stok || 0),
-          kloter: urutkanKloterAktif(
-            (b.kloter || []).map((k) => ({
-              id: k.id_kloter,
-              nomor: String(k.nama_kloter || '').replace(/[^0-9]/g, '') || k.nama_kloter || 1,
-              namaKloter: k.nama_kloter,
-              tanggalKadaluarsa: k.tanggal_kedaluwarsa,
-              stokGudang: Number(k.stok_gudang || 0),
-              stokDisplay: Number(k.stok_display || 0),
-              jumlahAwal: Number(k.jumlah_awal || (k.stok_gudang + k.stok_display) || 0),
-              sisaHari: k.sisa_hari,
-            }))
-          ),
-        }))
-        setDbBarang(mapped)
-      }
-    } catch (err) {
-      console.warn('Gagal memuat barang dari backend:', err.message)
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  useEffect(() => {
-    muatDataBarang()
-  }, [])
-
-  const barangAktif = dbBarang ?? barang
+  const [barangCache, setBarangCache] = useState({})
+  const filterParamsRef = useRef({})
 
   const location = useLocation()
   const barangIdAwal = location.state?.barangId ?? null
-  const barangAwal =
-    barangAktif.find((item) => item.id === barangIdAwal) || null
 
   const [search, setSearch] = useState('')
   const [brandFilter, setBrandFilter] = useState('')
   const [varianFilter, setVarianFilter] = useState('')
   const [listPage, setListPage] = useState(1)
-  const [selectedId, setSelectedId] = useState(
-    barangAwal ? barangAwal.id : null
+  const [selectedId, setSelectedId] = useState(barangIdAwal)
+
+  const mapItemBarang = useCallback(
+    (b) => ({
+      id: b.id_barang,
+      sku: b.sku,
+      nama: b.nama_barang,
+      varian: b.varian || '',
+      brand: b.brand || '',
+      satuan: b.satuan || 'pcs',
+      gambar: b.foto_url || null,
+      stokGudang: Number(b.stok_gudang || 0),
+      stokDisplay: Number(b.stok_display || 0),
+      totalStok: Number(b.total || b.total_stok || 0),
+      kloter: urutkanKloterAktif(
+        (b.kloter || []).map((k) => ({
+          id: k.id_kloter,
+          nomor: String(k.nama_kloter || '').replace(/[^0-9]/g, '') || k.nama_kloter || 1,
+          namaKloter: k.nama_kloter,
+          tanggalKadaluarsa: k.tanggal_kedaluwarsa,
+          stokGudang: Number(k.stok_gudang || 0),
+          stokDisplay: Number(k.stok_display || 0),
+          jumlahAwal: Number(k.jumlah_awal || (k.stok_gudang + k.stok_display) || 0),
+          sisaHari: k.sisa_hari,
+        }))
+      ),
+    }),
+    []
   )
+
+  const muatDataBarang = useCallback(
+    async (paramsOverride = null) => {
+      setLoading(true)
+      try {
+        const params = paramsOverride ?? filterParamsRef.current ?? {}
+        const res = await stokService.getDaftarStok({
+          ...params,
+          limit: stokService.STOK_RENDER_LIMIT,
+        })
+        if (res?.data && Array.isArray(res.data)) {
+          const mapped = res.data.map(mapItemBarang)
+          if (
+            barangIdAwal &&
+            !mapped.some((item) => String(item.id) === String(barangIdAwal))
+          ) {
+            try {
+              const detail = await stokService.getDetailStokBarang(barangIdAwal)
+              if (detail) {
+                mapped.unshift(mapItemBarang(detail))
+              }
+            } catch {
+              mapped.splice(0, 0)
+            }
+          }
+          setBarangCache((prev) => {
+            const next = { ...prev }
+            for (const item of mapped) next[String(item.id)] = item
+            return next
+          })
+          setDbBarang(mapped)
+        }
+      } catch (err) {
+        console.warn('Gagal memuat barang dari backend:', err.message)
+      } finally {
+        setLoading(false)
+      }
+    },
+    [barangIdAwal, mapItemBarang]
+  )
+
+  useEffect(() => {
+    const nextParams = {
+      ...(search.trim() ? { search: search.trim() } : {}),
+      ...(brandFilter.trim() ? { brand: brandFilter.trim() } : {}),
+      ...(varianFilter.trim() ? { varian: varianFilter.trim() } : {}),
+    }
+    filterParamsRef.current = nextParams
+    const timer = setTimeout(() => {
+      muatDataBarang(nextParams)
+    }, 250)
+    return () => clearTimeout(timer)
+  }, [search, brandFilter, varianFilter, muatDataBarang])
+
+  const barangAktif = dbBarang ?? barang
 
   useEffect(() => {
     if (barangIdAwal && !selectedId && barangAktif.length > 0) {
@@ -137,9 +176,12 @@ export default function BarangMasukPage({
   }, [barangIdAwal, barangAktif, selectedId])
 
   const selectedItem =
-    barangAktif.find((item) => item.id === selectedId) || null
+    barangAktif.find((item) => item.id === selectedId) ||
+    (selectedId != null ? barangCache[String(selectedId)] : null) ||
+    null
 
   const [jumlah, setJumlah] = useState('')
+  const [sumberMasuk, setSumberMasuk] = useState('PO Supplier')
   const [tanggalKadaluarsa, setTanggalKadaluarsa] = useState('')
   const [tanggalMasuk, setTanggalMasuk] = useState(todayISOString())
   const [catatan, setCatatan] = useState('')
@@ -188,6 +230,7 @@ export default function BarangMasukPage({
 
   function resetForm() {
     setJumlah('')
+    setSumberMasuk('PO Supplier')
     setTanggalKadaluarsa('')
     setTanggalMasuk(todayISOString())
     setCatatan('')
@@ -335,6 +378,13 @@ export default function BarangMasukPage({
         return
       }
 
+      const catatanFinal = [
+        sumberMasuk ? `Sumber: ${sumberMasuk}` : '',
+        catatan.trim(),
+      ]
+        .filter(Boolean)
+        .join(' — ')
+
       const payload = {
         id_barang: selectedItem.id,
         jumlah: jumlahMasuk,
@@ -342,7 +392,7 @@ export default function BarangMasukPage({
         ...(isKloterAda
           ? { id_kloter: Number(idKloterTerpilih) }
           : { tanggal_kedaluwarsa: expDate }),
-        catatan: catatan.trim() || undefined,
+        catatan: catatanFinal || undefined,
       }
       const res = await simpanBarangMasuk(payload)
 
@@ -437,7 +487,7 @@ export default function BarangMasukPage({
             type="button"
             onClick={() => setModalImportOpen(true)}
           >
-            <FileSpreadsheet size={15} className="mr-1.5" />
+            <FileSpreadsheet size={16} className="mr-1.5" />
             Import Excel
           </Button>
         </div>
@@ -905,6 +955,29 @@ export default function BarangMasukPage({
                             baru.
                           </p>
                         </div>
+                      </div>
+                    )}
+
+                    {modeKloter !== 'kurangi' && (
+                      <div>
+                        <label
+                          htmlFor="sumber-masuk-manual"
+                          className="mb-2 block text-sm font-medium text-gray-700"
+                        >
+                          Sumber Barang Masuk
+                        </label>
+                        <select
+                          id="sumber-masuk-manual"
+                          value={sumberMasuk}
+                          onChange={(e) => setSumberMasuk(e.target.value)}
+                          className={`${inputClass} border-gray-300 px-4`}
+                        >
+                          {SUMBER_MASUK_MANUAL.map((opt) => (
+                            <option key={opt} value={opt}>
+                              {opt}
+                            </option>
+                          ))}
+                        </select>
                       </div>
                     )}
 
